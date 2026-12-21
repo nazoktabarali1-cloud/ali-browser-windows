@@ -1,0 +1,449 @@
+:root {
+  --bg-amoled: #000000;
+  --accent: #00e5ff;
+  --accent-soft: rgba(0, 229, 255, 0.16);
+  --glass-bg: rgba(10, 14, 22, 0.62);
+  --glass-border: rgba(0, 229, 255, 0.22);
+  --text-main: #f2f6ff;
+  --text-dim: #9aa7bc;
+  --danger: #ff5252;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  font-family: "Segoe UI", Tahoma, sans-serif;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: radial-gradient(circle at top left, rgba(0, 229, 255, 0.12), transparent 40%),
+              radial-gradient(circle at bottom right, rgba(41, 121, 255, 0.12), transparent 40%),
+              var(--bg-amoled);
+  color: var(--text-main);
+}
+
+.glass {
+  background: var(--glass-bg);
+  backdrop-filter: blur(22px) saturate(140%);
+  -webkit-backdrop-filter: blur(22px) saturate(140%);
+  border: 1px solid var(--glass-border);
+}
+
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+
+/* Title & Tab bar */
+.titlebar {
+  height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px 0 0;
+  -webkit-app-region: drag;
+  border-top: none;
+  border-left: none;
+  border-right: none;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  font-weight: 700;
+  font-size: 13px;
+  letter-spacing: 0.3px;
+}
+
+.brand-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 10px var(--accent);
+}
+
+.tabs-container {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  -webkit-app-region: no-drag;
+}
+
+.tab-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 110px;
+  max-width: 210px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid transparent;
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--text-dim);
+  transition: 0.18s ease;
+}
+
+.tab-item.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--text-main);
+}
+
+.tab-title {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tab-close {
+  background: none;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+  font-size: 11px;
+  opacity: 0.7;
+}
+.tab-close:hover {
+  color: var(--danger);
+  opacity: 1;
+}
+
+.window-controls {
+  display: flex;
+  height: 100%;
+  -webkit-app-region: no-drag;
+}
+
+.win-btn {
+  width: 42px;
+  height: 100%;
+  border: none;
+  background: transparent;
+  color: var(--text-main);
+  cursor: pointer;
+  font-size: 13px;
+}
+.win-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+.win-btn.danger:hover {
+  background: var(--danger);
+}
+
+/* Toolbar */
+.toolbar {
+  height: 50px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px;
+  border-top: none;
+  border-left: none;
+  border-right: none;
+}
+
+.nav-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.icon-btn, .pill-btn, .mini-btn {
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-main);
+  border-radius: 10px;
+  cursor: pointer;
+  transition: 0.16s ease;
+}
+
+.icon-btn {
+  width: 34px;
+  height: 34px;
+  font-size: 14px;
+  -webkit-app-region: no-drag;
+}
+
+.pill-btn {
+  height: 34px;
+  padding: 0 10px;
+  font-size: 14px;
+}
+
+.pill-btn.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.icon-btn:hover, .pill-btn:hover {
+  background: rgba(0, 229, 255, 0.18);
+  border-color: rgba(0, 229, 255, 0.45);
+}
+
+.icon-btn.fire:hover {
+  background: rgba(255, 109, 0, 0.25);
+  border-color: #ff6d00;
+}
+
+.omnibox-wrap {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 18px;
+  background: rgba(0, 0, 0, 0.55);
+  border: 1px solid rgba(0, 229, 255, 0.28);
+}
+
+.omnibox-wrap:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 14px rgba(0, 229, 255, 0.22);
+}
+
+#omnibox {
+  flex: 1;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--text-main);
+  font-size: 13px;
+  padding: 0 8px;
+}
+
+.mini-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: transparent;
+}
+
+/* Workspace & Sidebar */
+.workspace {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+  position: relative;
+}
+
+.sidebar {
+  width: 310px;
+  display: flex;
+  flex-direction: column;
+  border-top: none;
+  border-bottom: none;
+  border-right: none;
+  transition: width 0.2s ease, opacity 0.2s ease;
+}
+
+.sidebar.hidden {
+  display: none;
+}
+
+.sidebar-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.side-tab {
+  padding: 5px 8px;
+  font-size: 11px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
+.side-tab.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.sidebar-content {
+  flex: 1;
+  overflow-y: auto;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.card {
+  padding: 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.card-title {
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.card-sub {
+  font-size: 11px;
+  color: var(--text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.btn {
+  padding: 7px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--accent);
+  background: var(--accent-soft);
+  color: var(--text-main);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.btn:hover {
+  background: rgba(0, 229, 255, 0.28);
+}
+
+.field {
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(0, 0, 0, 0.45);
+  color: var(--text-main);
+  font-size: 12px;
+  outline: none;
+}
+
+/* Viewport & Start Page */
+.viewport {
+  flex: 1;
+  position: relative;
+  background: #000000;
+}
+
+.viewport webview {
+  width: 100%;
+  height: 100%;
+  display: none;
+}
+
+.viewport webview.active {
+  display: flex;
+}
+
+.start-page {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  background: radial-gradient(circle at center, rgba(0, 229, 255, 0.12), #000000 62%);
+}
+
+.start-page.hidden {
+  display: none;
+}
+
+.clock-box {
+  text-align: center;
+}
+
+.clock {
+  font-size: 64px;
+  font-weight: 200;
+  letter-spacing: 2px;
+  text-shadow: 0 0 24px rgba(0, 229, 255, 0.35);
+}
+
+.subtitle {
+  font-size: 13px;
+  color: var(--text-dim);
+  margin-top: 4px;
+}
+
+.start-search input {
+  width: 480px;
+  max-width: 82vw;
+  height: 46px;
+  padding: 0 20px;
+  border-radius: 24px;
+  border: 1px solid rgba(0, 229, 255, 0.35);
+  background: rgba(14, 18, 28, 0.68);
+  backdrop-filter: blur(18px);
+  color: var(--text-main);
+  font-size: 14px;
+  outline: none;
+}
+
+.shortcuts-grid {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.shortcut-tile {
+  width: 88px;
+  padding: 12px 8px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(0, 229, 255, 0.18);
+  backdrop-filter: blur(16px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  transition: 0.18s ease;
+}
+
+.shortcut-tile:hover {
+  transform: translateY(-3px);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.shortcut-badge {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  color: var(--accent);
+}
