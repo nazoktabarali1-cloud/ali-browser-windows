@@ -16,6 +16,10 @@ let store = {
   tasks: [],
   workspaces: [],
   collections: [],
+  tabGroups: [],
+  sessions: [],
+  sitePermissions: {},
+  userscripts: [],
   passwords: [],
   rssFeeds: [],
   downloads: [],
@@ -26,6 +30,8 @@ let tabs = [];
 let recentlyClosed = [];
 let activeTabId = null;
 let activePanel = "bookmarks";
+let activeModuleKey = null;
+let activeModuleHandle = null;
 
 const $ = (id) => document.getElementById(id);
 
@@ -109,6 +115,32 @@ function applyDarkMode(tab) {
   }
 }
 
+function cleanupActiveModule() {
+  if (activeModuleHandle && typeof activeModuleHandle.destroy === "function") {
+    try { activeModuleHandle.destroy(); } catch (_) {}
+  }
+  activeModuleHandle = null;
+}
+
+function applySplitView(cfg) {
+  const sec = $("secondary-pane");
+  const div = $("split-divider");
+  const pri = $("primary-pane");
+  const wv = $("split-webview");
+  if (!cfg || !cfg.enabled) {
+    sec.classList.add("hidden");
+    div.classList.add("hidden");
+    pri.style.flex = "1";
+    return;
+  }
+  sec.classList.remove("hidden");
+  div.classList.remove("hidden");
+  pri.style.flex = `0 0 ${cfg.ratio}%`;
+  sec.style.flex = `0 0 ${100 - cfg.ratio}%`;
+  const target = resolveInput(cfg.url || "https://www.google.com");
+  if (target && wv.src !== target) wv.src = target;
+}
+
 function createTab(url = "") {
   const id = "tab_" + Date.now() + "_" + Math.floor(Math.random() * 999);
   const wv = document.createElement("webview");
@@ -164,7 +196,7 @@ function createTab(url = "") {
     }
   });
 
-  $("viewport").appendChild(wv);
+  $("primary-pane").appendChild(wv);
   selectTab(id);
   if (url) navigateTab(id, url);
 }
@@ -238,9 +270,12 @@ function renderRecentClosed() {
 function renderTabs() {
   const box = $("tabs-container");
   box.innerHTML = "";
+  const groups = store.tabGroups || [];
   tabs.forEach((t) => {
+    const grp = groups.find((g) => (g.tabIds || []).includes(t.id));
     const el = document.createElement("div");
     el.className = "tab-item" + (t.id === activeTabId ? " active" : "") + (t.pinned ? " pinned" : "");
+    if (grp) el.style.borderBottom = `2px solid ${grp.color}`;
     el.innerHTML = `${t.pinned ? "<span>📌</span>" : ""}<span class="tab-title">${escapeHtml(t.title)}</span><button class="tab-close">✕</button>`;
     el.addEventListener("click", (e) => {
       if (e.target.classList.contains("tab-close")) {
@@ -277,7 +312,125 @@ function renderShortcuts() {
   });
 }
 
+function getActivePageHtml() {
+  const t = tabs.find((x) => x.id === activeTabId);
+  if (!t?.url) return Promise.resolve("");
+  return t.webview.executeJavaScript("document.documentElement.outerHTML").catch(() => "");
+}
+
+function renderModulesHub(body) {
+  const activeTab = tabs.find((t) => t.id === activeTabId);
+  const mods = [
+    { key: "omnibox", label: "Omnibox زنده" },
+    { key: "split", label: "Split View" },
+    { key: "reader", label: "Reader Mode" },
+    { key: "perms", label: "مجوزهای سایت" },
+    { key: "userscripts", label: "اسکریپت‌ها" },
+    { key: "stats", label: "آمار وب‌گردی" },
+    { key: "cookies", label: "بازرس کوکی" },
+    { key: "ws", label: "WebSocket Lab" },
+    { key: "jwt", label: "JWT & AES" },
+    { key: "bench", label: "بنچمارک HTTP" },
+    { key: "dom", label: "درخت DOM" },
+    { key: "diff", label: "Diff Checker" }
+  ];
+
+  body.innerHTML = `
+    <div class="card">
+      <div class="card-title">مرکز ماژول‌های متصل‌شده (۱۴ ماژول)</div>
+      <div class="mod-grid" id="mod-grid">
+        ${mods.map((m) => `<button class="btn mod-btn ${activeModuleKey === m.key ? "active" : ""}" data-key="${m.key}">${m.label}</button>`).join("")}
+      </div>
+    </div>
+    <div id="mod-mount" style="display:flex;flex-direction:column;gap:8px"></div>
+  `;
+
+  const mount = body.querySelector("#mod-mount");
+
+  const openMod = (key) => {
+    cleanupActiveModule();
+    activeModuleKey = key;
+    body.querySelectorAll(".mod-btn").forEach((b) => {
+      b.style.outline = b.dataset.key === key ? "2px solid var(--accent)" : "none";
+    });
+    mount.innerHTML = "";
+
+    const common = {
+      escapeHtml,
+      store,
+      tabs,
+      activeTabId,
+      currentUrl: activeTab?.url || "",
+      onOpenUrl: (u) => navigateTab(activeTabId, u),
+      onSelectTab: (id) => selectTab(id),
+      onGetPageHtml: () => getActivePageHtml()
+    };
+
+    if (key === "omnibox" && window.AliModOmniboxSuggestions) {
+      window.AliModOmniboxSuggestions.render(mount, common);
+    } else if (key === "split" && window.AliModSplitView) {
+      window.AliModSplitView.render(mount, {
+        ...common,
+        onApplySplit: (cfg) => applySplitView(cfg),
+        onSwapSplit: () => {
+          const wv = $("split-webview");
+          const curUrl = activeTab?.url || "";
+          const splitUrl = wv.src && wv.src !== "about:blank" ? wv.src : "";
+          if (splitUrl && activeTab) navigateTab(activeTab.id, splitUrl);
+          if (curUrl) { wv.src = curUrl; window.AliModSplitView.state.url = curUrl; }
+        }
+      });
+    } else if (key === "reader" && window.AliModReaderMode) {
+      window.AliModReaderMode.render(mount, common);
+    } else if (key === "perms" && window.AliModSitePermissions) {
+      window.AliModSitePermissions.render(mount, {
+        ...common,
+        rules: store.sitePermissions || {},
+        onSaveRules: (next) => { store.sitePermissions = next; persist(); }
+      });
+    } else if (key === "userscripts" && window.AliModUserscripts) {
+      window.AliModUserscripts.render(mount, {
+        ...common,
+        scripts: store.userscripts,
+        onSaveScripts: (next) => { store.userscripts = next; persist(); },
+        onRunScript: (code) => {
+          if (activeTab?.url) activeTab.webview.executeJavaScript(code).catch(() => {});
+        }
+      });
+    } else if (key === "stats" && window.AliModBrowsingStats) {
+      window.AliModBrowsingStats.render(mount, common);
+    } else if (key === "cookies" && window.AliModCookieInspector) {
+      window.AliModCookieInspector.render(mount, {
+        ...common,
+        onReadCookies: () => activeTab?.url
+          ? activeTab.webview.executeJavaScript("document.cookie").catch(() => "")
+          : Promise.resolve("")
+      });
+    } else if (key === "ws" && window.AliModWebSocketLab) {
+      activeModuleHandle = window.AliModWebSocketLab.render(mount, common);
+    } else if (key === "jwt" && window.AliModJwtCryptoLab) {
+      window.AliModJwtCryptoLab.render(mount, common);
+    } else if (key === "bench" && window.AliModHttpBenchmark) {
+      window.AliModHttpBenchmark.render(mount, {
+        ...common,
+        onRequest: (url) => window.aliAPI.httpLab({ method: "GET", url })
+      });
+    } else if (key === "dom" && window.AliModDomInspector) {
+      window.AliModDomInspector.render(mount, common);
+    } else if (key === "diff" && window.AliModDiffChecker) {
+      window.AliModDiffChecker.render(mount, common);
+    }
+  };
+
+  body.querySelectorAll(".mod-btn").forEach((btn) => {
+    btn.onclick = () => openMod(btn.dataset.key);
+  });
+
+  if (activeModuleKey) openMod(activeModuleKey);
+}
+
 function renderSidebar() {
+  cleanupActiveModule();
   const body = $("sidebar-content");
   const activeTab = tabs.find((t) => t.id === activeTabId);
   body.innerHTML = "";
@@ -318,11 +471,7 @@ function renderSidebar() {
         <div class="card-sub" dir="ltr">${escapeHtml(item.url)}</div>
       `;
       card.querySelector(".card-title").onclick = () => navigateTab(activeTabId, item.url);
-      card.querySelector(".mini-btn").onclick = () => {
-        item.read = !item.read;
-        persist();
-        renderSidebar();
-      };
+      card.querySelector(".mini-btn").onclick = () => { item.read = !item.read; persist(); renderSidebar(); };
       body.appendChild(card);
     });
   } else if (activePanel === "collections") {
@@ -388,6 +537,23 @@ function renderSidebar() {
       `;
       card.querySelector(".btn").onclick = () => ws.tabs.forEach((t) => createTab(t.url));
       body.appendChild(card);
+    });
+  } else if (activePanel === "groups" && window.AliModTabGroups) {
+    window.AliModTabGroups.render(body, {
+      escapeHtml,
+      groups: store.tabGroups || [],
+      tabs,
+      activeTabId,
+      onSaveGroups: (next) => { store.tabGroups = next; persist(); renderTabs(); },
+      onSelectTab: (id) => selectTab(id)
+    });
+  } else if (activePanel === "sessions" && window.AliModSessionManager) {
+    window.AliModSessionManager.render(body, {
+      escapeHtml,
+      sessions: store.sessions || [],
+      tabs,
+      onSaveSessions: (next) => { store.sessions = next; persist(); },
+      onRestoreSession: (tabList) => tabList.forEach((t) => createTab(t.url))
     });
   } else if (activePanel === "downloads") {
     if (!store.downloads.length) {
@@ -554,6 +720,8 @@ function renderSidebar() {
         $("sync-status").textContent = "خطا: " + err.message;
       }
     };
+  } else if (activePanel === "modules") {
+    renderModulesHub(body);
   } else if (activePanel === "tools") {
     window.AliTools.renderAdvancedTools(body, {
       currentUrl: activeTab?.url || "",
@@ -664,7 +832,6 @@ async function init() {
     }
   });
 
-  // Find in page
   $("btn-find").onclick = () => {
     $("find-bar").classList.toggle("hidden");
     if (!$("find-bar").classList.contains("hidden")) $("find-input").focus();
@@ -690,7 +857,6 @@ async function init() {
     tabs.find((x) => x.id === activeTabId)?.webview.stopFindInPage("clearSelection");
   };
 
-  // Force dark mode
   $("btn-dark-mode").onclick = () => {
     const t = tabs.find((x) => x.id === activeTabId);
     if (!t?.url) return;
@@ -699,7 +865,6 @@ async function init() {
     applyDarkMode(t);
   };
 
-  // Mute tab
   $("btn-mute-tab").onclick = () => {
     const t = tabs.find((x) => x.id === activeTabId);
     if (!t) return;
@@ -708,7 +873,6 @@ async function init() {
     $("btn-mute-tab").textContent = t.muted ? "🔇" : "🔊";
   };
 
-  // Save PDF
   $("btn-pdf").onclick = async () => {
     const t = tabs.find((x) => x.id === activeTabId);
     if (!t?.url) return;
