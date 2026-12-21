@@ -1,7 +1,7 @@
 {
   "name": "ali-browser-windows",
   "productName": "Ali Browser",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "description": "Glassmorphic flagship desktop browser with cloud sync and power tools",
   "main": "main.js",
   "author": "Ali",
@@ -23,9 +23,11 @@
       "main.js",
       "preload.js",
       "renderer/**/*",
+      "assets/**/*",
       "package.json"
     ],
     "win": {
+      "icon": "build/icon.ico",
       "target": [
         {
           "target": "nsis",
@@ -43,7 +45,9 @@
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
-      "createStartMenuShortcut": true
+      "createStartMenuShortcut": true,
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico"
     }
   }
 }
