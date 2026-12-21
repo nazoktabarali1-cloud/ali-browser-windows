@@ -11,15 +11,16 @@
     <!-- Top Glass Title & Tab Bar -->
     <header class="titlebar glass">
       <div class="brand">
-        <span class="brand-dot"></span>
+        <img src="../assets/icon.svg" alt="Ali" class="brand-logo" />
         <span class="brand-name">Ali Browser</span>
       </div>
 
       <div id="tabs-container" class="tabs-container"></div>
 
-      <button id="btn-new-tab" class="icon-btn" title="تب جدید">＋</button>
+      <button id="btn-new-tab" class="icon-btn" title="تب جدید (Ctrl+T)">＋</button>
 
       <div class="window-controls">
+        <button id="win-pin" class="win-btn" title="همیشه روی همه پنجره‌ها">📌</button>
         <button id="win-min" class="win-btn" title="Minimize">─</button>
         <button id="win-max" class="win-btn" title="Maximize">□</button>
         <button id="win-close" class="win-btn danger" title="Close">✕</button>
@@ -31,23 +32,38 @@
       <div class="nav-group">
         <button id="btn-back" class="icon-btn" title="عقب">→</button>
         <button id="btn-forward" class="icon-btn" title="جلو">←</button>
-        <button id="btn-reload" class="icon-btn" title="بازخوانی">↻</button>
+        <button id="btn-reload" class="icon-btn" title="بازخوانی (Ctrl+R)">↻</button>
         <button id="btn-home" class="icon-btn" title="صفحه شروع">⌂</button>
       </div>
 
       <div class="omnibox-wrap">
         <span class="lock-icon">🔒</span>
-        <input id="omnibox" type="text" dir="ltr" placeholder="Search, URL, or !yt / !gh / !fa ..." />
+        <input id="omnibox" type="text" dir="ltr" placeholder="Search, URL, or !yt / !gh / !fa / !tr ..." />
+        <button id="btn-clean-copy" class="mini-btn" title="کپی لینک تمیز">🧹</button>
         <button id="btn-bookmark-toggle" class="mini-btn" title="بوکمارک">☆</button>
       </div>
 
       <div class="nav-group">
+        <button id="btn-find" class="icon-btn" title="جستجو در صفحه (Ctrl+F)">🔎</button>
+        <button id="btn-dark-mode" class="icon-btn" title="تیره کردن اجباری صفحه">☾</button>
+        <button id="btn-mute-tab" class="icon-btn" title="بی‌صدا/باصدا کردن تب">🔊</button>
+        <button id="btn-pdf" class="icon-btn" title="ذخیره PDF">📄</button>
+        <button id="btn-autofill" class="pill-btn" title="پر کردن خودکار رمز">🔑</button>
         <button id="btn-adblock" class="pill-btn active" title="AdBlock">🛡</button>
         <button id="btn-fire" class="icon-btn fire" title="پاک‌سازی سریع (Fire)">🔥</button>
-        <button id="btn-devtools" class="icon-btn" title="DevTools">&lt;/&gt;</button>
-        <button id="btn-sidebar-toggle" class="icon-btn" title="ابزارها">☰</button>
+        <button id="btn-devtools" class="icon-btn" title="DevTools (F12)">&lt;/&gt;</button>
+        <button id="btn-sidebar-toggle" class="icon-btn" title="مرکز ابزارها">☰</button>
       </div>
     </nav>
+
+    <!-- Floating Find in Page Bar -->
+    <div id="find-bar" class="find-bar glass hidden">
+      <input id="find-input" class="field" placeholder="جستجو در صفحه..." />
+      <span id="find-count" class="find-count">0/0</span>
+      <button id="find-prev" class="mini-btn" title="قبلی">▲</button>
+      <button id="find-next" class="mini-btn" title="بعدی">▼</button>
+      <button id="find-close" class="mini-btn" title="بستن">✕</button>
+    </div>
 
     <!-- Main Content Area -->
     <div class="workspace">
@@ -56,31 +72,62 @@
         <div class="sidebar-tabs">
           <button class="side-tab active" data-panel="bookmarks">بوکمارک</button>
           <button class="side-tab" data-panel="history">تاریخچه</button>
+          <button class="side-tab" data-panel="reading">مطالعه</button>
+          <button class="side-tab" data-panel="collections">مجموعه‌ها</button>
+          <button class="side-tab" data-panel="workspaces">فضاها</button>
+          <button class="side-tab" data-panel="groups">گروه‌ها</button>
+          <button class="side-tab" data-panel="sessions">نشست‌ها</button>
           <button class="side-tab" data-panel="downloads">دانلودها</button>
           <button class="side-tab" data-panel="notes">یادداشت</button>
           <button class="side-tab" data-panel="passwords">رمزها</button>
+          <button class="side-tab" data-panel="rss">RSS</button>
           <button class="side-tab" data-panel="sync">Sync</button>
+          <button class="side-tab" data-panel="modules">ماژول‌ها</button>
           <button class="side-tab" data-panel="tools">ابزارها</button>
         </div>
         <div id="sidebar-content" class="sidebar-content"></div>
       </aside>
 
-      <!-- Webviews Container -->
+      <!-- Webviews Container (+ Split View Support) -->
       <main id="viewport" class="viewport">
-        <div id="start-page" class="start-page">
-          <div class="clock-box">
-            <div id="live-clock" class="clock">00:00</div>
-            <div class="subtitle">Ali Browser • Windows Glass Edition</div>
+        <div id="primary-pane" class="pane primary-pane">
+          <div id="start-page" class="start-page">
+            <img src="../assets/icon.svg" alt="Ali Browser" class="start-logo" />
+            <div class="clock-box">
+              <div id="live-clock" class="clock">00:00</div>
+              <div class="subtitle">Ali Browser • Windows Glass Edition</div>
+            </div>
+            <div class="start-search">
+              <input id="start-search-input" type="text" dir="ltr" placeholder="جستجو یا آدرس وب (مثال: !yt lofi)" />
+            </div>
+            <div id="shortcuts-grid" class="shortcuts-grid"></div>
+            <div id="recent-closed-bar" class="recent-closed-bar"></div>
           </div>
-          <div class="start-search">
-            <input id="start-search-input" type="text" dir="ltr" placeholder="جستجو یا آدرس وب (مثال: !yt lofi)" />
-          </div>
-          <div id="shortcuts-grid" class="shortcuts-grid"></div>
+        </div>
+        <div id="split-divider" class="split-divider hidden"></div>
+        <div id="secondary-pane" class="pane secondary-pane hidden">
+          <webview id="split-webview" allowpopups src="about:blank"></webview>
         </div>
       </main>
     </div>
   </div>
 
+  <!-- Tools & All 14 Connected Modules -->
+  <script src="tools.js"></script>
+  <script src="modules/websocket-lab.js"></script>
+  <script src="modules/userscripts.js"></script>
+  <script src="modules/cookie-inspector.js"></script>
+  <script src="modules/browsing-stats.js"></script>
+  <script src="modules/jwt-crypto-lab.js"></script>
+  <script src="modules/http-benchmark.js"></script>
+  <script src="modules/dom-inspector.js"></script>
+  <script src="modules/diff-checker.js"></script>
+  <script src="modules/tab-groups.js"></script>
+  <script src="modules/split-view.js"></script>
+  <script src="modules/session-manager.js"></script>
+  <script src="modules/omnibox-suggestions.js"></script>
+  <script src="modules/site-permissions.js"></script>
+  <script src="modules/reader-mode.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
