@@ -37,15 +37,17 @@
 
       <div class="omnibox-wrap">
         <span class="lock-icon">🔒</span>
-        <input id="omnibox" type="text" dir="ltr" placeholder="Search, URL, or !yt / !gh / !fa ..." />
+        <input id="omnibox" type="text" dir="ltr" placeholder="Search, URL, or !yt / !gh / !fa / !tr ..." />
+        <button id="btn-clean-copy" class="mini-btn" title="کپی لینک تمیز">🧹</button>
         <button id="btn-bookmark-toggle" class="mini-btn" title="بوکمارک">☆</button>
       </div>
 
       <div class="nav-group">
+        <button id="btn-autofill" class="pill-btn" title="پر کردن خودکار رمز">🔑</button>
         <button id="btn-adblock" class="pill-btn active" title="AdBlock">🛡</button>
         <button id="btn-fire" class="icon-btn fire" title="پاک‌سازی سریع (Fire)">🔥</button>
         <button id="btn-devtools" class="icon-btn" title="DevTools">&lt;/&gt;</button>
-        <button id="btn-sidebar-toggle" class="icon-btn" title="ابزارها">☰</button>
+        <button id="btn-sidebar-toggle" class="icon-btn" title="مرکز ابزارها">☰</button>
       </div>
     </nav>
 
@@ -56,9 +58,12 @@
         <div class="sidebar-tabs">
           <button class="side-tab active" data-panel="bookmarks">بوکمارک</button>
           <button class="side-tab" data-panel="history">تاریخچه</button>
+          <button class="side-tab" data-panel="reading">مطالعه</button>
+          <button class="side-tab" data-panel="workspaces">فضاها</button>
           <button class="side-tab" data-panel="downloads">دانلودها</button>
           <button class="side-tab" data-panel="notes">یادداشت</button>
           <button class="side-tab" data-panel="passwords">رمزها</button>
+          <button class="side-tab" data-panel="rss">RSS</button>
           <button class="side-tab" data-panel="sync">Sync</button>
           <button class="side-tab" data-panel="tools">ابزارها</button>
         </div>
@@ -81,6 +86,7 @@
     </div>
   </div>
 
+  <script src="tools.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
