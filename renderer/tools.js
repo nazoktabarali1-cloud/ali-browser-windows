@@ -25,6 +25,42 @@ window.AliTools = {
     }
   },
 
+  parsePasswordsCsv(csvText) {
+    const lines = String(csvText || "").split(/\r?\n/).filter((l) => l.trim());
+    if (!lines.length) return [];
+    const splitCsv = (line) => {
+      const out = [];
+      let cur = "";
+      let q = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') {
+          if (q && line[i + 1] === '"') { cur += '"'; i++; }
+          else q = !q;
+        } else if (ch === "," && !q) {
+          out.push(cur);
+          cur = "";
+        } else cur += ch;
+      }
+      out.push(cur);
+      return out;
+    };
+    const header = splitCsv(lines[0]).map((h) => h.trim().replace(/^\uFEFF/, "").toLowerCase());
+    const urlIdx = header.findIndex((h) => ["url", "origin", "website", "site", "login_uri"].includes(h));
+    const userIdx = header.findIndex((h) => ["username", "user", "login", "email", "login_username"].includes(h));
+    const passIdx = header.findIndex((h) => ["password", "pass", "login_password"].includes(h));
+    const start = passIdx >= 0 ? 1 : 0;
+    const entries = [];
+    for (let i = start; i < lines.length; i++) {
+      const cols = splitCsv(lines[i]);
+      const site = (urlIdx >= 0 ? cols[urlIdx] : cols[1] || cols[0] || "").trim();
+      const user = (userIdx >= 0 ? cols[userIdx] : cols[2] || "").trim();
+      const pass = passIdx >= 0 ? cols[passIdx] : cols[3] || "";
+      if (site && pass) entries.push({ id: Date.now() + i, site, user, pass });
+    }
+    return entries;
+  },
+
   async sha256(text) {
     const buf = new TextEncoder().encode(text);
     const hash = await crypto.subtle.digest("SHA-256", buf);
@@ -49,13 +85,43 @@ window.AliTools = {
   },
 
   renderAdvancedTools(body, ctx) {
+    const accents = ["#00E5FF", "#2979FF", "#00E676", "#FFB300", "#FF5252"];
     body.innerHTML = `
+      <div class="card">
+        <div class="card-title">رنگ تاکیدی تم (Accent)</div>
+        <div class="row">
+          ${accents.map((c) => `<button class="accent-dot" data-color="${c}" style="background:${c}"></button>`).join("")}
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">کنترل سرعت ویدیوی تب فعلی</div>
+        <div class="row">
+          ${[1, 1.25, 1.5, 2].map((s) => `<button class="btn speed-btn" data-speed="${s}">${s}x</button>`).join("")}
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">استخراج لینک‌های رسانه صفحه</div>
+        <button id="media-scan-btn" class="btn">اسکن ویدیو و صوت تب فعلی</button>
+        <div id="media-scan-out" class="card-sub" dir="ltr" style="white-space:normal;max-height:110px;overflow:auto"></div>
+      </div>
+
       <div class="card">
         <div class="card-title">تولید رمز عبور قوی</div>
         <div class="row">
           <input id="gen-out" class="field" dir="ltr" readonly />
           <button id="gen-btn" class="btn">ساخت</button>
         </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">تست IP عمومی و پینگ</div>
+        <div class="row">
+          <input id="net-url" class="field" dir="ltr" value="https://www.google.com" />
+          <button id="net-btn" class="btn">تست</button>
+        </div>
+        <div id="net-out" class="card-sub" dir="ltr" style="white-space:normal"></div>
       </div>
 
       <div class="card">
@@ -89,7 +155,15 @@ window.AliTools = {
         </div>
         <textarea id="http-body" class="field" rows="2" dir="ltr" placeholder="JSON body (optional)"></textarea>
         <button id="http-send" class="btn">ارسال درخواست</button>
-        <div id="http-out" class="card-sub" dir="ltr" style="white-space:pre-wrap;max-height:140px;overflow:auto"></div>
+        <div id="http-out" class="card-sub" dir="ltr" style="white-space:pre-wrap;max-height:130px;overflow:auto"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">آزمایشگاه Regex زنده</div>
+        <input id="rx-pat" class="field" dir="ltr" value="https?://[^\\s]+" placeholder="Pattern" />
+        <textarea id="rx-txt" class="field" rows="2" dir="ltr" placeholder="Sample text">Visit https://github.com</textarea>
+        <button id="rx-btn" class="btn">بررسی</button>
+        <div id="rx-out" class="card-sub" dir="ltr" style="white-space:pre-wrap"></div>
       </div>
 
       <div class="card">
@@ -103,6 +177,16 @@ window.AliTools = {
           <button id="dev-json" class="btn">JSON</button>
         </div>
         <textarea id="dev-out" class="field" rows="2" dir="ltr" readonly></textarea>
+      </div>
+
+      <div class="card">
+        <div class="card-title">مبدل سریع داده (MB ↔ GB)</div>
+        <div class="row">
+          <input id="uc-val" class="field" dir="ltr" type="number" value="1024" />
+          <button id="uc-mb" class="btn">MB→GB</button>
+          <button id="uc-gb" class="btn">GB→MB</button>
+        </div>
+        <div id="uc-out" class="card-sub" dir="ltr"></div>
       </div>
 
       <div class="card">
@@ -125,6 +209,28 @@ window.AliTools = {
       </div>
     `;
 
+    body.querySelectorAll(".accent-dot").forEach((b) => {
+      b.onclick = () => ctx.onAccentChange(b.dataset.color);
+    });
+
+    body.querySelectorAll(".speed-btn").forEach((b) => {
+      b.onclick = () => ctx.onSetVideoSpeed(parseFloat(b.dataset.speed));
+    });
+
+    body.querySelector("#media-scan-btn").onclick = async () => {
+      const out = body.querySelector("#media-scan-out");
+      out.textContent = "Scanning...";
+      const list = await ctx.onScanMedia();
+      if (!list?.length) {
+        out.textContent = "No direct media URLs found.";
+      } else {
+        out.innerHTML = list.map((u) => `<a href="#" style="color:var(--accent);display:block" data-u="${ctx.escapeHtml(u)}">${ctx.escapeHtml(u.slice(0, 60))}</a>`).join("");
+        out.querySelectorAll("a").forEach((a) => {
+          a.onclick = (e) => { e.preventDefault(); ctx.onOpenUrl(a.dataset.u); };
+        });
+      }
+    };
+
     body.querySelector("#gen-btn").onclick = () => {
       const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*()-_=+";
       let out = "";
@@ -132,6 +238,17 @@ window.AliTools = {
       crypto.getRandomValues(arr);
       for (let i = 0; i < arr.length; i++) out += chars[arr[i] % chars.length];
       body.querySelector("#gen-out").value = out;
+    };
+
+    body.querySelector("#net-btn").onclick = async () => {
+      const out = body.querySelector("#net-out");
+      out.textContent = "Probing...";
+      try {
+        const res = await window.aliAPI.netProbe(body.querySelector("#net-url").value.trim());
+        out.textContent = `IP: ${res.ip} • HTTP ${res.status} (${res.latencyMs}ms)`;
+      } catch (e) {
+        out.textContent = "Error: " + e.message;
+      }
     };
 
     body.querySelector("#tls-btn").onclick = async () => {
@@ -175,6 +292,17 @@ window.AliTools = {
       }
     };
 
+    body.querySelector("#rx-btn").onclick = () => {
+      const out = body.querySelector("#rx-out");
+      try {
+        const re = new RegExp(body.querySelector("#rx-pat").value, "gi");
+        const m = body.querySelector("#rx-txt").value.match(re) || [];
+        out.textContent = `Matches (${m.length}):\n` + m.join("\n");
+      } catch (e) {
+        out.textContent = "Error: " + e.message;
+      }
+    };
+
     const devIn = () => body.querySelector("#dev-in").value;
     const setDevOut = (v) => { body.querySelector("#dev-out").value = v; };
     body.querySelector("#dev-b64e").onclick = () => { try { setDevOut(btoa(unescape(encodeURIComponent(devIn())))); } catch (e) { setDevOut(e.message); } };
@@ -182,6 +310,15 @@ window.AliTools = {
     body.querySelector("#dev-url").onclick = () => setDevOut(encodeURIComponent(devIn()));
     body.querySelector("#dev-sha").onclick = async () => setDevOut(await this.sha256(devIn()));
     body.querySelector("#dev-json").onclick = () => { try { setDevOut(JSON.stringify(JSON.parse(devIn()), null, 2)); } catch (e) { setDevOut(e.message); } };
+
+    body.querySelector("#uc-mb").onclick = () => {
+      const v = parseFloat(body.querySelector("#uc-val").value) || 0;
+      body.querySelector("#uc-out").textContent = `${v} MB = ${(v / 1024).toFixed(3)} GB`;
+    };
+    body.querySelector("#uc-gb").onclick = () => {
+      const v = parseFloat(body.querySelector("#uc-val").value) || 0;
+      body.querySelector("#uc-out").textContent = `${v} GB = ${(v * 1024).toFixed(1)} MB`;
+    };
 
     let secs = 25 * 60;
     let timerId = null;
