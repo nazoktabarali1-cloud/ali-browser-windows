@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ali Browser</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Glass Title & Tab Bar -->
+    <header class="titlebar glass">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <span class="brand-name">Ali Browser</span>
+      </div>
+
+      <div id="tabs-container" class="tabs-container"></div>
+
+      <button id="btn-new-tab" class="icon-btn" title="تب جدید">＋</button>
+
+      <div class="window-controls">
+        <button id="win-min" class="win-btn" title="Minimize">─</button>
+        <button id="win-max" class="win-btn" title="Maximize">□</button>
+        <button id="win-close" class="win-btn danger" title="Close">✕</button>
+      </div>
+    </header>
+
+    <!-- Navigation & Omnibox Toolbar -->
+    <nav class="toolbar glass">
+      <div class="nav-group">
+        <button id="btn-back" class="icon-btn" title="عقب">→</button>
+        <button id="btn-forward" class="icon-btn" title="جلو">←</button>
+        <button id="btn-reload" class="icon-btn" title="بازخوانی">↻</button>
+        <button id="btn-home" class="icon-btn" title="صفحه شروع">⌂</button>
+      </div>
+
+      <div class="omnibox-wrap">
+        <span class="lock-icon">🔒</span>
+        <input id="omnibox" type="text" dir="ltr" placeholder="Search, URL, or !yt / !gh / !fa ..." />
+        <button id="btn-bookmark-toggle" class="mini-btn" title="بوکمارک">☆</button>
+      </div>
+
+      <div class="nav-group">
+        <button id="btn-adblock" class="pill-btn active" title="AdBlock">🛡</button>
+        <button id="btn-fire" class="icon-btn fire" title="پاک‌سازی سریع (Fire)">🔥</button>
+        <button id="btn-devtools" class="icon-btn" title="DevTools">&lt;/&gt;</button>
+        <button id="btn-sidebar-toggle" class="icon-btn" title="ابزارها">☰</button>
+      </div>
+    </nav>
+
+    <!-- Main Content Area -->
+    <div class="workspace">
+      <!-- Glass Sidebar (Tools Hub) -->
+      <aside id="sidebar" class="sidebar glass">
+        <div class="sidebar-tabs">
+          <button class="side-tab active" data-panel="bookmarks">بوکمارک</button>
+          <button class="side-tab" data-panel="history">تاریخچه</button>
+          <button class="side-tab" data-panel="downloads">دانلودها</button>
+          <button class="side-tab" data-panel="notes">یادداشت</button>
+          <button class="side-tab" data-panel="passwords">رمزها</button>
+          <button class="side-tab" data-panel="sync">Sync</button>
+          <button class="side-tab" data-panel="tools">ابزارها</button>
+        </div>
+        <div id="sidebar-content" class="sidebar-content"></div>
+      </aside>
+
+      <!-- Webviews Container -->
+      <main id="viewport" class="viewport">
+        <div id="start-page" class="start-page">
+          <div class="clock-box">
+            <div id="live-clock" class="clock">00:00</div>
+            <div class="subtitle">Ali Browser • Windows Glass Edition</div>
+          </div>
+          <div class="start-search">
+            <input id="start-search-input" type="text" dir="ltr" placeholder="جستجو یا آدرس وب (مثال: !yt lofi)" />
+          </div>
+          <div id="shortcuts-grid" class="shortcuts-grid"></div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
