@@ -14,9 +14,11 @@ let store = {
   readingList: [],
   notes: [],
   workspaces: [],
+  collections: [],
   passwords: [],
+  rssFeeds: [],
   downloads: [],
-  settings: { adblockEnabled: true, searchEngine: "https://www.google.com/search?q=" }
+  settings: { adblockEnabled: true, autoFillEnabled: true, searchEngine: "https://www.google.com/search?q=" }
 };
 
 let tabs = [];
@@ -27,6 +29,14 @@ const $ = (id) => document.getElementById(id);
 
 function persist() {
   window.aliAPI.saveStore(store);
+}
+
+function escapeHtml(str) {
+  return String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
 }
 
 function resolveInput(raw) {
@@ -42,6 +52,41 @@ function resolveInput(raw) {
   if (/^https?:\/\//i.test(txt)) return txt;
   if (!txt.includes(" ") && txt.includes(".")) return "https://" + txt;
   return (store.settings.searchEngine || "https://www.google.com/search?q=") + encodeURIComponent(txt);
+}
+
+function findMatchingPassword(url) {
+  const host = window.AliTools.extractHost(url);
+  if (!host) return null;
+  return (store.passwords || []).find((p) => {
+    const saved = window.AliTools.extractHost(p.site);
+    return saved && (saved === host || host.endsWith("." + saved) || saved.endsWith("." + host));
+  }) || null;
+}
+
+function runAutoFill(tab) {
+  if (!tab || !tab.url) return;
+  const match = findMatchingPassword(tab.url);
+  if (!match) return;
+  const userJson = JSON.stringify(match.user || "");
+  const passJson = JSON.stringify(match.pass || "");
+  const script = `
+    (function() {
+      const pw = document.querySelector('input[type="password"]');
+      if (!pw) return false;
+      const setVal = (el, val) => {
+        el.focus();
+        el.value = val;
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+      };
+      setVal(pw, ${passJson});
+      const form = pw.closest('form') || document;
+      const u = form.querySelector('input[type="email"], input[name*="user" i], input[name*="email" i], input[name*="login" i], input[type="text"]');
+      if (u && !u.value) setVal(u, ${userJson});
+      return true;
+    })();
+  `;
+  tab.webview.executeJavaScript(script).catch(() => {});
 }
 
 function createTab(url = "") {
@@ -68,6 +113,12 @@ function createTab(url = "") {
     store.history = store.history.slice(0, 300);
     persist();
     if (activePanel === "history") renderSidebar();
+  });
+
+  wv.addEventListener("dom-ready", () => {
+    if (store.settings.autoFillEnabled !== false) {
+      setTimeout(() => runAutoFill(tab), 600);
+    }
   });
 
   wv.addEventListener("did-navigate-in-page", (e) => {
@@ -112,13 +163,9 @@ function closeTab(id) {
   if (idx < 0) return;
   const [removed] = tabs.splice(idx, 1);
   removed.webview.remove();
-  if (tabs.length === 0) {
-    createTab("");
-  } else if (activeTabId === id) {
-    selectTab(tabs[Math.max(0, idx - 1)].id);
-  } else {
-    renderTabs();
-  }
+  if (tabs.length === 0) createTab("");
+  else if (activeTabId === id) selectTab(tabs[Math.max(0, idx - 1)].id);
+  else renderTabs();
 }
 
 function renderTabs() {
@@ -160,6 +207,7 @@ function renderShortcuts() {
 
 function renderSidebar() {
   const body = $("sidebar-content");
+  const activeTab = tabs.find((t) => t.id === activeTabId);
   body.innerHTML = "";
 
   if (activePanel === "bookmarks") {
@@ -171,11 +219,66 @@ function renderSidebar() {
       body.appendChild(card);
     });
   } else if (activePanel === "history") {
-    store.history.slice(0, 60).forEach((h) => {
+    store.history.slice(0, 80).forEach((h) => {
       const card = document.createElement("div");
       card.className = "card";
       card.innerHTML = `<div class="card-title">${escapeHtml(h.title || h.url)}</div><div class="card-sub" dir="ltr">${escapeHtml(h.url)}</div>`;
       card.onclick = () => navigateTab(activeTabId, h.url);
+      body.appendChild(card);
+    });
+  } else if (activePanel === "reading") {
+    body.innerHTML = `<button id="rl-add-cur" class="btn">افزودن تب فعلی به لیست مطالعه</button>`;
+    $("rl-add-cur").onclick = () => {
+      if (!activeTab?.url) return;
+      store.readingList = store.readingList || [];
+      store.readingList.unshift({ id: Date.now(), title: activeTab.title || activeTab.url, url: activeTab.url, read: false });
+      persist();
+      renderSidebar();
+    };
+    (store.readingList || []).forEach((item) => {
+      const card = document.createElement("div");
+      card.className = "card";
+      card.innerHTML = `
+        <div class="row" style="justify-content:space-between">
+          <div class="card-title" style="${item.read ? "text-decoration:line-through;opacity:.6" : ""}">${escapeHtml(item.title)}</div>
+          <button class="mini-btn">${item.read ? "✓" : "○"}</button>
+        </div>
+        <div class="card-sub" dir="ltr">${escapeHtml(item.url)}</div>
+      `;
+      card.querySelector(".card-title").onclick = () => navigateTab(activeTabId, item.url);
+      card.querySelector(".mini-btn").onclick = () => {
+        item.read = !item.read;
+        persist();
+        renderSidebar();
+      };
+      body.appendChild(card);
+    });
+  } else if (activePanel === "workspaces") {
+    body.innerHTML = `
+      <div class="row">
+        <input id="ws-name" class="field" placeholder="نام فضای کاری (مثلاً: پروژه)" />
+        <button id="ws-save" class="btn">ذخیره</button>
+      </div>
+    `;
+    $("ws-save").onclick = () => {
+      const name = $("ws-name").value.trim() || "Workspace";
+      const openTabs = tabs.filter((t) => t.url).map((t) => ({ title: t.title, url: t.url }));
+      if (!openTabs.length) return;
+      store.workspaces = store.workspaces || [];
+      store.workspaces.unshift({ id: Date.now(), name, tabs: openTabs });
+      persist();
+      renderSidebar();
+    };
+    (store.workspaces || []).forEach((ws) => {
+      const card = document.createElement("div");
+      card.className = "card";
+      card.innerHTML = `
+        <div class="row" style="justify-content:space-between">
+          <div class="card-title">${escapeHtml(ws.name)} (${ws.tabs.length})</div>
+          <button class="btn">باز کردن</button>
+        </div>
+      `;
+      card.querySelector(".btn").onclick = () => ws.tabs.forEach((t) => createTab(t.url));
       body.appendChild(card);
     });
   } else if (activePanel === "downloads") {
@@ -210,10 +313,13 @@ function renderSidebar() {
     });
   } else if (activePanel === "passwords") {
     body.innerHTML = `
-      <input id="pw-site" class="field" dir="ltr" placeholder="Site (e.g. github.com)" />
+      <input id="pw-site" class="field" dir="ltr" value="${escapeHtml(window.AliTools.extractHost(activeTab?.url || ""))}" placeholder="Site (e.g. github.com)" />
       <input id="pw-user" class="field" dir="ltr" placeholder="Username" />
       <input id="pw-pass" class="field" dir="ltr" type="password" placeholder="Password" />
-      <button id="pw-add" class="btn">ذخیره رمز</button>
+      <div class="row">
+        <button id="pw-add" class="btn" style="flex:1">ذخیره</button>
+        <button id="pw-fill-now" class="btn" style="flex:1">پر کردن تب</button>
+      </div>
     `;
     $("pw-add").onclick = () => {
       const site = $("pw-site").value.trim();
@@ -224,12 +330,58 @@ function renderSidebar() {
       persist();
       renderSidebar();
     };
+    $("pw-fill-now").onclick = () => runAutoFill(activeTab);
     store.passwords.forEach((p) => {
       const card = document.createElement("div");
       card.className = "card";
       card.innerHTML = `<div class="card-title" dir="ltr">${escapeHtml(p.site)}</div><div class="card-sub" dir="ltr">${escapeHtml(p.user)}</div>`;
+      card.onclick = () => runAutoFill(activeTab);
       body.appendChild(card);
     });
+  } else if (activePanel === "rss") {
+    store.rssFeeds = store.rssFeeds || [];
+    body.innerHTML = `
+      <div class="row">
+        <input id="rss-url" class="field" dir="ltr" placeholder="https://example.com/feed.xml" />
+        <button id="rss-add" class="btn">افزودن</button>
+      </div>
+      <div id="rss-feeds-bar" class="row" style="flex-wrap:wrap"></div>
+      <div id="rss-items" style="display:flex;flex-direction:column;gap:8px"></div>
+    `;
+    $("rss-add").onclick = () => {
+      const u = $("rss-url").value.trim();
+      if (!/^https?:\/\//i.test(u)) return;
+      store.rssFeeds.unshift({ id: "rss_" + Date.now(), name: window.AliTools.extractHost(u) || "Feed", url: u });
+      persist();
+      renderSidebar();
+    };
+    const bar = body.querySelector("#rss-feeds-bar");
+    const itemsBox = body.querySelector("#rss-items");
+    const loadFeed = async (feed) => {
+      itemsBox.innerHTML = `<div class="card-sub">در حال دریافت...</div>`;
+      try {
+        const xml = await window.aliAPI.rssFetch(feed.url);
+        const list = window.AliTools.parseRssXml(xml);
+        itemsBox.innerHTML = "";
+        list.forEach((it) => {
+          const card = document.createElement("div");
+          card.className = "card";
+          card.innerHTML = `<div class="card-title">${escapeHtml(it.title)}</div><div class="card-sub" style="white-space:normal">${escapeHtml(it.summary)}</div>`;
+          card.onclick = () => navigateTab(activeTabId, it.link);
+          itemsBox.appendChild(card);
+        });
+      } catch (err) {
+        itemsBox.innerHTML = `<div class="card-sub">خطا: ${escapeHtml(err.message)}</div>`;
+      }
+    };
+    store.rssFeeds.forEach((f) => {
+      const b = document.createElement("button");
+      b.className = "side-tab";
+      b.textContent = f.name;
+      b.onclick = () => loadFeed(f);
+      bar.appendChild(b);
+    });
+    if (store.rssFeeds[0]) loadFeed(store.rssFeeds[0]);
   } else if (activePanel === "sync") {
     const s = store.settings;
     body.innerHTML = `
@@ -267,35 +419,16 @@ function renderSidebar() {
       }
     };
   } else if (activePanel === "tools") {
-    body.innerHTML = `
-      <div class="card">
-        <div class="card-title">تولید رمز عبور قوی</div>
-        <div class="row">
-          <input id="gen-out" class="field" dir="ltr" readonly />
-          <button id="gen-btn" class="btn">ساخت</button>
-        </div>
-      </div>
-      <div class="card">
-        <div class="card-title">بکاپ کامل داده‌ها (JSON)</div>
-        <button id="btn-export-json" class="btn">ذخیره فایل بکاپ</button>
-      </div>
-    `;
-    $("gen-btn").onclick = () => {
-      const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*()-_=+";
-      let out = "";
-      for (let i = 0; i < 18; i++) out += chars[Math.floor(Math.random() * chars.length)];
-      $("gen-out").value = out;
-    };
-    $("btn-export-json").onclick = () => window.aliAPI.exportBackup();
+    window.AliTools.renderAdvancedTools(body, {
+      currentUrl: activeTab?.url || "",
+      escapeHtml,
+      onStoreReplaced: (next) => {
+        store = next;
+        renderShortcuts();
+        renderSidebar();
+      }
+    });
   }
-}
-
-function escapeHtml(str) {
-  return String(str || "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
 }
 
 function updateClock() {
@@ -337,6 +470,17 @@ async function init() {
       e.target.value = "";
     }
   });
+
+  $("btn-clean-copy").onclick = () => {
+    const t = tabs.find((x) => x.id === activeTabId);
+    if (!t?.url) return;
+    const cleaned = window.AliTools.cleanUrl(t.url);
+    navigator.clipboard.writeText(cleaned).catch(() => {});
+  };
+
+  $("btn-autofill").onclick = () => {
+    runAutoFill(tabs.find((x) => x.id === activeTabId));
+  };
 
   $("btn-bookmark-toggle").onclick = () => {
     const t = tabs.find((x) => x.id === activeTabId);
