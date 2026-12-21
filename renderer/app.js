@@ -13,15 +13,17 @@ let store = {
   history: [],
   readingList: [],
   notes: [],
+  tasks: [],
   workspaces: [],
   collections: [],
   passwords: [],
   rssFeeds: [],
   downloads: [],
-  settings: { adblockEnabled: true, autoFillEnabled: true, searchEngine: "https://www.google.com/search?q=" }
+  settings: { adblockEnabled: true, autoFillEnabled: true, accent: "#00E5FF", searchEngine: "https://www.google.com/search?q=" }
 };
 
 let tabs = [];
+let recentlyClosed = [];
 let activeTabId = null;
 let activePanel = "bookmarks";
 
@@ -29,6 +31,13 @@ const $ = (id) => document.getElementById(id);
 
 function persist() {
   window.aliAPI.saveStore(store);
+}
+
+function applyAccent(color) {
+  if (!color) return;
+  document.documentElement.style.setProperty("--accent", color);
+  store.settings.accent = color;
+  persist();
 }
 
 function escapeHtml(str) {
@@ -89,18 +98,44 @@ function runAutoFill(tab) {
   tab.webview.executeJavaScript(script).catch(() => {});
 }
 
+function applyDarkMode(tab) {
+  if (!tab || !tab.url) return;
+  const css = `html{filter:invert(0.92) hue-rotate(180deg)!important;background:#000!important;}img,video,picture{filter:invert(1) hue-rotate(180deg)!important;}`;
+  if (tab.forceDark) {
+    tab.webview.insertCSS(css).then((key) => { tab.darkCssKey = key; }).catch(() => {});
+  } else if (tab.darkCssKey) {
+    tab.webview.removeInsertedCSS(tab.darkCssKey).catch(() => {});
+    tab.darkCssKey = null;
+  }
+}
+
 function createTab(url = "") {
   const id = "tab_" + Date.now() + "_" + Math.floor(Math.random() * 999);
   const wv = document.createElement("webview");
   wv.setAttribute("allowpopups", "");
   wv.dataset.tabId = id;
 
-  const tab = { id, title: "New Tab", url: "", webview: wv };
+  const tab = {
+    id,
+    title: "New Tab",
+    url: "",
+    webview: wv,
+    muted: false,
+    pinned: false,
+    forceDark: false,
+    darkCssKey: null,
+    zoom: 0
+  };
   tabs.push(tab);
 
   wv.addEventListener("page-title-updated", (e) => {
     tab.title = e.title || tab.url || "New Tab";
     renderTabs();
+  });
+
+  wv.addEventListener("found-in-page", (e) => {
+    const r = e.result;
+    if (r) $("find-count").textContent = `${r.activeMatchOrdinal}/${r.matches}`;
   });
 
   wv.addEventListener("did-navigate", (e) => {
@@ -117,8 +152,9 @@ function createTab(url = "") {
 
   wv.addEventListener("dom-ready", () => {
     if (store.settings.autoFillEnabled !== false) {
-      setTimeout(() => runAutoFill(tab), 600);
+      setTimeout(() => runAutoFill(tab), 500);
     }
+    if (tab.forceDark) applyDarkMode(tab);
   });
 
   wv.addEventListener("did-navigate-in-page", (e) => {
@@ -154,6 +190,8 @@ function selectTab(id) {
   const showStart = !active || !active.url;
   $("start-page").classList.toggle("hidden", !showStart);
   $("omnibox").value = active?.url || "";
+  $("btn-mute-tab").textContent = active?.muted ? "🔇" : "🔊";
+  $("btn-dark-mode").classList.toggle("active", !!active?.forceDark);
   updateBookmarkStar();
   renderTabs();
 }
@@ -162,10 +200,39 @@ function closeTab(id) {
   const idx = tabs.findIndex((t) => t.id === id);
   if (idx < 0) return;
   const [removed] = tabs.splice(idx, 1);
+  if (removed.url) {
+    recentlyClosed.unshift({ title: removed.title, url: removed.url });
+    recentlyClosed = recentlyClosed.slice(0, 8);
+    renderRecentClosed();
+  }
   removed.webview.remove();
   if (tabs.length === 0) createTab("");
   else if (activeTabId === id) selectTab(tabs[Math.max(0, idx - 1)].id);
   else renderTabs();
+}
+
+function reopenLastClosedTab() {
+  const last = recentlyClosed.shift();
+  if (last) {
+    createTab(last.url);
+    renderRecentClosed();
+  }
+}
+
+function renderRecentClosed() {
+  const box = $("recent-closed-bar");
+  box.innerHTML = "";
+  recentlyClosed.slice(0, 5).forEach((item, idx) => {
+    const btn = document.createElement("button");
+    btn.className = "side-tab";
+    btn.textContent = "↺ " + (item.title || item.url).slice(0, 22);
+    btn.onclick = () => {
+      recentlyClosed.splice(idx, 1);
+      createTab(item.url);
+      renderRecentClosed();
+    };
+    box.appendChild(btn);
+  });
 }
 
 function renderTabs() {
@@ -173,8 +240,8 @@ function renderTabs() {
   box.innerHTML = "";
   tabs.forEach((t) => {
     const el = document.createElement("div");
-    el.className = "tab-item" + (t.id === activeTabId ? " active" : "");
-    el.innerHTML = `<span class="tab-title">${escapeHtml(t.title)}</span><button class="tab-close">✕</button>`;
+    el.className = "tab-item" + (t.id === activeTabId ? " active" : "") + (t.pinned ? " pinned" : "");
+    el.innerHTML = `${t.pinned ? "<span>📌</span>" : ""}<span class="tab-title">${escapeHtml(t.title)}</span><button class="tab-close">✕</button>`;
     el.addEventListener("click", (e) => {
       if (e.target.classList.contains("tab-close")) {
         e.stopPropagation();
@@ -182,6 +249,11 @@ function renderTabs() {
       } else {
         selectTab(t.id);
       }
+    });
+    el.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+      t.pinned = !t.pinned;
+      renderTabs();
     });
     box.appendChild(el);
   });
@@ -253,6 +325,42 @@ function renderSidebar() {
       };
       body.appendChild(card);
     });
+  } else if (activePanel === "collections") {
+    store.collections = store.collections || [];
+    body.innerHTML = `
+      <div class="row">
+        <input id="col-name" class="field" placeholder="نام مجموعه (مثلاً: آموزش)" />
+        <button id="col-add" class="btn">ساخت</button>
+      </div>
+    `;
+    $("col-add").onclick = () => {
+      const name = $("col-name").value.trim();
+      if (!name) return;
+      store.collections.unshift({ id: Date.now(), name, items: [] });
+      persist();
+      renderSidebar();
+    };
+    store.collections.forEach((col) => {
+      const card = document.createElement("div");
+      card.className = "card";
+      card.innerHTML = `
+        <div class="row" style="justify-content:space-between">
+          <div class="card-title">${escapeHtml(col.name)} (${col.items.length})</div>
+          <div class="row">
+            <button class="btn add-cur">＋ تب</button>
+            <button class="btn open-all">باز کردن</button>
+          </div>
+        </div>
+      `;
+      card.querySelector(".add-cur").onclick = () => {
+        if (!activeTab?.url) return;
+        col.items.unshift({ title: activeTab.title || activeTab.url, url: activeTab.url });
+        persist();
+        renderSidebar();
+      };
+      card.querySelector(".open-all").onclick = () => col.items.forEach((x) => createTab(x.url));
+      body.appendChild(card);
+    });
   } else if (activePanel === "workspaces") {
     body.innerHTML = `
       <div class="row">
@@ -294,9 +402,13 @@ function renderSidebar() {
       body.appendChild(card);
     });
   } else if (activePanel === "notes") {
+    store.tasks = store.tasks || [];
     body.innerHTML = `
-      <textarea id="note-input" class="field" rows="3" placeholder="یادداشت جدید..."></textarea>
-      <button id="note-save" class="btn">ذخیره یادداشت</button>
+      <textarea id="note-input" class="field" rows="3" placeholder="یادداشت یا تسک جدید..."></textarea>
+      <div class="row">
+        <button id="note-save" class="btn" style="flex:1">ذخیره یادداشت</button>
+        <button id="task-save" class="btn" style="flex:1">افزودن TODO</button>
+      </div>
     `;
     $("note-save").onclick = () => {
       const txt = $("note-input").value.trim();
@@ -305,6 +417,20 @@ function renderSidebar() {
       persist();
       renderSidebar();
     };
+    $("task-save").onclick = () => {
+      const txt = $("note-input").value.trim();
+      if (!txt) return;
+      store.tasks.unshift({ id: Date.now(), text: txt, done: false });
+      persist();
+      renderSidebar();
+    };
+    store.tasks.forEach((tk) => {
+      const card = document.createElement("div");
+      card.className = "card";
+      card.innerHTML = `<div class="row"><input type="checkbox" ${tk.done ? "checked" : ""} /><span class="card-title" style="${tk.done ? "text-decoration:line-through;opacity:.6" : ""}">${escapeHtml(tk.text)}</span></div>`;
+      card.querySelector("input").onchange = (e) => { tk.done = e.target.checked; persist(); renderSidebar(); };
+      body.appendChild(card);
+    });
     store.notes.forEach((n) => {
       const card = document.createElement("div");
       card.className = "card";
@@ -320,6 +446,7 @@ function renderSidebar() {
         <button id="pw-add" class="btn" style="flex:1">ذخیره</button>
         <button id="pw-fill-now" class="btn" style="flex:1">پر کردن تب</button>
       </div>
+      <button id="pw-import-csv" class="btn">وارد کردن CSV از کروم / اج / فایرفاکس</button>
     `;
     $("pw-add").onclick = () => {
       const site = $("pw-site").value.trim();
@@ -331,7 +458,16 @@ function renderSidebar() {
       renderSidebar();
     };
     $("pw-fill-now").onclick = () => runAutoFill(activeTab);
-    store.passwords.forEach((p) => {
+    $("pw-import-csv").onclick = async () => {
+      const res = await window.aliAPI.importPasswordsCsv();
+      if (res.ok && res.csv) {
+        const parsed = window.AliTools.parsePasswordsCsv(res.csv);
+        store.passwords = [...parsed, ...(store.passwords || [])];
+        persist();
+        renderSidebar();
+      }
+    };
+    store.passwords.slice(0, 60).forEach((p) => {
       const card = document.createElement("div");
       card.className = "card";
       card.innerHTML = `<div class="card-title" dir="ltr">${escapeHtml(p.site)}</div><div class="card-sub" dir="ltr">${escapeHtml(p.user)}</div>`;
@@ -422,8 +558,24 @@ function renderSidebar() {
     window.AliTools.renderAdvancedTools(body, {
       currentUrl: activeTab?.url || "",
       escapeHtml,
+      onAccentChange: (c) => applyAccent(c),
+      onOpenUrl: (u) => navigateTab(activeTabId, u),
+      onSetVideoSpeed: (rate) => {
+        if (!activeTab?.url) return;
+        activeTab.webview.executeJavaScript(`document.querySelectorAll('video').forEach(v=>v.playbackRate=${rate});`).catch(() => {});
+      },
+      onScanMedia: async () => {
+        if (!activeTab?.url) return [];
+        const js = `
+          Array.from(document.querySelectorAll('video, audio, source'))
+            .map(el => el.currentSrc || el.src)
+            .filter(u => u && /^https?:\\/\\//i.test(u));
+        `;
+        try { return await activeTab.webview.executeJavaScript(js); } catch (_) { return []; }
+      },
       onStoreReplaced: (next) => {
         store = next;
+        applyAccent(store.settings.accent);
         renderShortcuts();
         renderSidebar();
       }
@@ -437,11 +589,52 @@ function updateClock() {
     String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0");
 }
 
+function setupKeyboardShortcuts() {
+  window.addEventListener("keydown", (e) => {
+    const active = tabs.find((t) => t.id === activeTabId);
+    if (e.key === "F12" && active?.url) {
+      active.webview.openDevTools();
+    } else if (e.ctrlKey && e.shiftKey && (e.key === "T" || e.key === "t")) {
+      e.preventDefault();
+      reopenLastClosedTab();
+    } else if (e.ctrlKey && !e.shiftKey) {
+      switch (e.key.toLowerCase()) {
+        case "t": e.preventDefault(); createTab(""); break;
+        case "w": e.preventDefault(); if (activeTabId) closeTab(activeTabId); break;
+        case "l": e.preventDefault(); $("omnibox").focus(); $("omnibox").select(); break;
+        case "r": e.preventDefault(); if (active?.url) active.webview.reload(); break;
+        case "f": e.preventDefault(); $("find-bar").classList.remove("hidden"); $("find-input").focus(); break;
+        case "=":
+        case "+":
+          if (active?.url) { active.zoom += 0.5; active.webview.setZoomLevel(active.zoom); }
+          break;
+        case "-":
+          if (active?.url) { active.zoom -= 0.5; active.webview.setZoomLevel(active.zoom); }
+          break;
+        case "0":
+          if (active?.url) { active.zoom = 0; active.webview.setZoomLevel(0); }
+          break;
+      }
+    }
+    if (e.ctrlKey && e.key === "Tab" && tabs.length > 1) {
+      e.preventDefault();
+      const idx = tabs.findIndex((t) => t.id === activeTabId);
+      selectTab(tabs[(idx + 1) % tabs.length].id);
+    }
+  });
+}
+
 async function init() {
   store = await window.aliAPI.getStore();
+  if (store.settings?.accent) applyAccent(store.settings.accent);
   updateClock();
   setInterval(updateClock, 15000);
+  setupKeyboardShortcuts();
 
+  $("win-pin").onclick = async () => {
+    const pinned = await window.aliAPI.togglePinWindow();
+    $("win-pin").classList.toggle("active", pinned);
+  };
   $("win-min").onclick = () => window.aliAPI.minimize();
   $("win-max").onclick = () => window.aliAPI.maximize();
   $("win-close").onclick = () => window.aliAPI.close();
@@ -471,16 +664,67 @@ async function init() {
     }
   });
 
+  // Find in page
+  $("btn-find").onclick = () => {
+    $("find-bar").classList.toggle("hidden");
+    if (!$("find-bar").classList.contains("hidden")) $("find-input").focus();
+  };
+  $("find-input").addEventListener("input", (e) => {
+    const t = tabs.find((x) => x.id === activeTabId);
+    if (!t?.url) return;
+    if (e.target.value) t.webview.findInPage(e.target.value);
+    else { t.webview.stopFindInPage("clearSelection"); $("find-count").textContent = "0/0"; }
+  });
+  $("find-next").onclick = () => {
+    const t = tabs.find((x) => x.id === activeTabId);
+    const q = $("find-input").value;
+    if (t?.url && q) t.webview.findInPage(q, { forward: true, findNext: true });
+  };
+  $("find-prev").onclick = () => {
+    const t = tabs.find((x) => x.id === activeTabId);
+    const q = $("find-input").value;
+    if (t?.url && q) t.webview.findInPage(q, { forward: false, findNext: true });
+  };
+  $("find-close").onclick = () => {
+    $("find-bar").classList.add("hidden");
+    tabs.find((x) => x.id === activeTabId)?.webview.stopFindInPage("clearSelection");
+  };
+
+  // Force dark mode
+  $("btn-dark-mode").onclick = () => {
+    const t = tabs.find((x) => x.id === activeTabId);
+    if (!t?.url) return;
+    t.forceDark = !t.forceDark;
+    $("btn-dark-mode").classList.toggle("active", t.forceDark);
+    applyDarkMode(t);
+  };
+
+  // Mute tab
+  $("btn-mute-tab").onclick = () => {
+    const t = tabs.find((x) => x.id === activeTabId);
+    if (!t) return;
+    t.muted = !t.muted;
+    t.webview.setAudioMuted(t.muted);
+    $("btn-mute-tab").textContent = t.muted ? "🔇" : "🔊";
+  };
+
+  // Save PDF
+  $("btn-pdf").onclick = async () => {
+    const t = tabs.find((x) => x.id === activeTabId);
+    if (!t?.url) return;
+    try {
+      const wcId = t.webview.getWebContentsId();
+      await window.aliAPI.savePdf(wcId, t.title || "page");
+    } catch (_) {}
+  };
+
   $("btn-clean-copy").onclick = () => {
     const t = tabs.find((x) => x.id === activeTabId);
     if (!t?.url) return;
-    const cleaned = window.AliTools.cleanUrl(t.url);
-    navigator.clipboard.writeText(cleaned).catch(() => {});
+    navigator.clipboard.writeText(window.AliTools.cleanUrl(t.url)).catch(() => {});
   };
 
-  $("btn-autofill").onclick = () => {
-    runAutoFill(tabs.find((x) => x.id === activeTabId));
-  };
+  $("btn-autofill").onclick = () => runAutoFill(tabs.find((x) => x.id === activeTabId));
 
   $("btn-bookmark-toggle").onclick = () => {
     const t = tabs.find((x) => x.id === activeTabId);
@@ -505,6 +749,8 @@ async function init() {
     await window.aliAPI.clearBrowserData();
     tabs.forEach((t) => t.webview.remove());
     tabs = [];
+    recentlyClosed = [];
+    renderRecentClosed();
     createTab("");
     renderSidebar();
   };
