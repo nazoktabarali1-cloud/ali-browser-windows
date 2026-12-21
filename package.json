@@ -37,10 +37,10 @@
           "target": "portable",
           "arch": ["x64"]
         }
-      ],
-      "artifactName": "AliBrowser-${version}-win-${arch}-${target}.${ext}"
+      ]
     },
     "nsis": {
+      "artifactName": "AliBrowser-${version}-win-${arch}-setup.${ext}",
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
@@ -48,6 +48,9 @@
       "createStartMenuShortcut": true,
       "installerIcon": "build/icon.ico",
       "uninstallerIcon": "build/icon.ico"
+    },
+    "portable": {
+      "artifactName": "AliBrowser-${version}-win-${arch}-portable.${ext}"
     }
   }
 }
