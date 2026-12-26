@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, session, dialog } = require("electron");
+const { app, BrowserWindow, ipcMain, session, dialog, webContents } = require("electron");
 const path = require("path");
 const fs = require("fs");
 const https = require("https");
@@ -16,8 +16,16 @@ const DEFAULT_DATA = {
   history: [],
   readingList: [],
   notes: [],
+  tasks: [],
   workspaces: [],
   collections: [],
+  tabGroups: [],
+  sessions: [],
+  sitePermissions: {},
+  userscripts: [],
+  clipboardHistory: [],
+  proxyProfiles: [],
+  activeProxyId: "direct",
   passwords: [],
   rssFeeds: [
     { id: "rss1", name: "Hacker News", url: "https://hnrss.org/frontpage" },
@@ -75,6 +83,20 @@ function setupAdblock() {
     const enabled = storeData.settings?.adblockEnabled !== false;
     callback({ cancel: enabled });
   });
+}
+
+async function applyProxyProfile(profile) {
+  if (!profile) {
+    await session.defaultSession.setProxy({ mode: "direct" });
+    return { ok: true, mode: "direct" };
+  }
+  const rules = `${profile.type}://${profile.host}:${profile.port}`;
+  await session.defaultSession.setProxy({
+    mode: "fixed_servers",
+    proxyRules: rules,
+    proxyBypassRules: profile.bypass || "localhost,127.0.0.1,*.local"
+  });
+  return { ok: true, mode: "fixed_servers", rules };
 }
 
 function setupDownloads() {
@@ -141,6 +163,11 @@ function createWindow() {
   mainWindow.loadFile(path.join(__dirname, "renderer", "index.html"));
   setupAdblock();
   setupDownloads();
+
+  if (storeData.activeProxyId && storeData.activeProxyId !== "direct") {
+    const activeProxy = (storeData.proxyProfiles || []).find((p) => p.id === storeData.activeProxyId);
+    if (activeProxy) applyProxyProfile(activeProxy).catch(() => {});
+  }
 }
 
 app.whenReady().then(() => {
@@ -162,6 +189,12 @@ ipcMain.on("win-maximize", () => {
   mainWindow.isMaximized() ? mainWindow.unmaximize() : mainWindow.maximize();
 });
 ipcMain.on("win-close", () => mainWindow?.close());
+ipcMain.handle("win-toggle-pin", () => {
+  if (!mainWindow) return false;
+  const next = !mainWindow.isAlwaysOnTop();
+  mainWindow.setAlwaysOnTop(next);
+  return next;
+});
 
 // Store IPC
 ipcMain.handle("store-get", () => storeData);
@@ -179,6 +212,7 @@ ipcMain.handle("clear-browser-data", async () => {
   return true;
 });
 
+// Backup & CSV Import
 ipcMain.handle("export-backup", async () => {
   const { filePath, canceled } = await dialog.showSaveDialog(mainWindow, {
     title: "Export Ali Browser Backup",
@@ -209,6 +243,69 @@ ipcMain.handle("import-backup", async () => {
   } catch (err) {
     return { ok: false, error: err.message };
   }
+});
+
+ipcMain.handle("import-passwords-csv", async () => {
+  const { filePaths, canceled } = await dialog.showOpenDialog(mainWindow, {
+    title: "Import Passwords CSV",
+    filters: [{ name: "CSV", extensions: ["csv"] }],
+    properties: ["openFile"]
+  });
+  if (canceled || !filePaths?.length) return { ok: false };
+  try {
+    const csv = fs.readFileSync(filePaths[0], "utf-8");
+    return { ok: true, csv };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+});
+
+// Save Page as PDF
+ipcMain.handle("save-pdf", async (_event, wcId, title) => {
+  const wc = webContents.fromId(Number(wcId));
+  if (!wc) return { ok: false, error: "WebContents not found" };
+  const safeName = String(title || "page").replace(/[\\/:*?"<>|]/g, "_").slice(0, 60);
+  const { filePath, canceled } = await dialog.showSaveDialog(mainWindow, {
+    title: "Save Page as PDF",
+    defaultPath: `${safeName}.pdf`,
+    filters: [{ name: "PDF", extensions: ["pdf"] }]
+  });
+  if (canceled || !filePath) return { ok: false };
+  const pdfData = await wc.printToPDF({ printBackground: true });
+  fs.writeFileSync(filePath, pdfData);
+  return { ok: true, filePath };
+});
+
+// Capture Page Screenshot
+ipcMain.handle("capture-page", async (_event, wcId, opts = {}) => {
+  const wc = webContents.fromId(Number(wcId));
+  if (!wc) throw new Error("Tab WebContents not found");
+  const image = await wc.capturePage();
+  if (opts.format === "jpeg") {
+    const buf = image.toJPEG(90);
+    return `data:image/jpeg;base64,${buf.toString("base64")}`;
+  }
+  return image.toDataURL();
+});
+
+// Proxy Control
+ipcMain.handle("set-proxy", async (_event, profile) => {
+  return await applyProxyProfile(profile);
+});
+
+// Net Probe (Public IP + Latency)
+ipcMain.handle("net-probe", async (_event, targetUrl) => {
+  const url = /^https?:\/\//i.test(targetUrl) ? targetUrl : `https://${targetUrl}`;
+  const start = Date.now();
+  const [ipResp, pingResp] = await Promise.all([
+    fetch("https://api.ipify.org?format=json").then((r) => r.json()).catch(() => ({ ip: "Unknown" })),
+    fetch(url, { method: "HEAD" }).catch(() => fetch(url, { method: "GET" }))
+  ]);
+  return {
+    ip: ipResp?.ip || "Unknown",
+    status: pingResp?.status || 0,
+    latencyMs: Date.now() - start
+  };
 });
 
 // Cloud Sync Push/Pull
@@ -244,7 +341,7 @@ ipcMain.handle("cloud-pull", async (_event, cfg) => {
 // RSS Fetch (bypasses renderer CORS)
 ipcMain.handle("rss-fetch", async (_event, feedUrl) => {
   const resp = await fetch(feedUrl, {
-    headers: { "User-Agent": "AliBrowser-Windows/1.1" }
+    headers: { "User-Agent": "AliBrowser-Windows/1.2.0" }
   });
   if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
   return await resp.text();
