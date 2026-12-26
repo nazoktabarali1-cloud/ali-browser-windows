@@ -20,6 +20,9 @@ let store = {
   sessions: [],
   sitePermissions: {},
   userscripts: [],
+  clipboardHistory: [],
+  proxyProfiles: [],
+  activeProxyId: "direct",
   passwords: [],
   rssFeeds: [],
   downloads: [],
@@ -318,6 +321,12 @@ function getActivePageHtml() {
   return t.webview.executeJavaScript("document.documentElement.outerHTML").catch(() => "");
 }
 
+function execInActiveTab(js) {
+  const t = tabs.find((x) => x.id === activeTabId);
+  if (!t?.url) return Promise.resolve(null);
+  return t.webview.executeJavaScript(js);
+}
+
 function renderModulesHub(body) {
   const activeTab = tabs.find((t) => t.id === activeTabId);
   const mods = [
@@ -332,12 +341,22 @@ function renderModulesHub(body) {
     { key: "jwt", label: "JWT & AES" },
     { key: "bench", label: "بنچمارک HTTP" },
     { key: "dom", label: "درخت DOM" },
-    { key: "diff", label: "Diff Checker" }
+    { key: "diff", label: "Diff Checker" },
+    { key: "screenshot", label: "اسکرین‌شات" },
+    { key: "clipboard", label: "کلیپ‌بورد" },
+    { key: "translator", label: "مترجم سریع" },
+    { key: "media", label: "کنترل رسانه" },
+    { key: "proxy", label: "پروکسی" },
+    { key: "colorfont", label: "رنگ و فونت" },
+    { key: "perf", label: "پروفایلر سرعت" },
+    { key: "storage", label: "Storage" },
+    { key: "network", label: "لاگر شبکه" },
+    { key: "formatter", label: "JSON / CSV" }
   ];
 
   body.innerHTML = `
     <div class="card">
-      <div class="card-title">مرکز ماژول‌های متصل‌شده (۱۴ ماژول)</div>
+      <div class="card-title">مرکز ماژول‌های متصل‌شده (۲۴ ماژول)</div>
       <div class="mod-grid" id="mod-grid">
         ${mods.map((m) => `<button class="btn mod-btn ${activeModuleKey === m.key ? "active" : ""}" data-key="${m.key}">${m.label}</button>`).join("")}
       </div>
@@ -363,7 +382,8 @@ function renderModulesHub(body) {
       currentUrl: activeTab?.url || "",
       onOpenUrl: (u) => navigateTab(activeTabId, u),
       onSelectTab: (id) => selectTab(id),
-      onGetPageHtml: () => getActivePageHtml()
+      onGetPageHtml: () => getActivePageHtml(),
+      onExecInTab: (js) => execInActiveTab(js)
     };
 
     if (key === "omnibox" && window.AliModOmniboxSuggestions) {
@@ -419,6 +439,50 @@ function renderModulesHub(body) {
       window.AliModDomInspector.render(mount, common);
     } else if (key === "diff" && window.AliModDiffChecker) {
       window.AliModDiffChecker.render(mount, common);
+    } else if (key === "screenshot" && window.AliModScreenshotCapture) {
+      window.AliModScreenshotCapture.render(mount, {
+        ...common,
+        onCapturePage: async (opts) => {
+          if (!activeTab?.url) throw new Error("تب فعالی باز نیست.");
+          const wcId = activeTab.webview.getWebContentsId();
+          return await window.aliAPI.capturePage(wcId, opts);
+        }
+      });
+    } else if (key === "clipboard" && window.AliModClipboardHistory) {
+      window.AliModClipboardHistory.render(mount, {
+        ...common,
+        items: store.clipboardHistory || [],
+        onSaveItems: (next) => { store.clipboardHistory = next; persist(); }
+      });
+    } else if (key === "translator" && window.AliModQuickTranslator) {
+      window.AliModQuickTranslator.render(mount, {
+        ...common,
+        onGetSelectedText: () => execInActiveTab("String(window.getSelection() || '').trim()")
+      });
+    } else if (key === "media" && window.AliModMediaController) {
+      window.AliModMediaController.render(mount, common);
+    } else if (key === "proxy" && window.AliModProxyManager) {
+      window.AliModProxyManager.render(mount, {
+        ...common,
+        profiles: store.proxyProfiles || [],
+        activeId: store.activeProxyId || "direct",
+        onSaveProfiles: (profiles, activeId) => {
+          store.proxyProfiles = profiles;
+          store.activeProxyId = activeId;
+          persist();
+        },
+        onApplyProxy: (profile) => window.aliAPI.setProxy(profile).catch(() => {})
+      });
+    } else if (key === "colorfont" && window.AliModColorFontPicker) {
+      window.AliModColorFontPicker.render(mount, common);
+    } else if (key === "perf" && window.AliModPerfProfiler) {
+      window.AliModPerfProfiler.render(mount, common);
+    } else if (key === "storage" && window.AliModStorageInspector) {
+      window.AliModStorageInspector.render(mount, common);
+    } else if (key === "network" && window.AliModNetworkLogger) {
+      window.AliModNetworkLogger.render(mount, common);
+    } else if (key === "formatter" && window.AliModJsonCsvFormatter) {
+      window.AliModJsonCsvFormatter.render(mount, common);
     }
   };
 
