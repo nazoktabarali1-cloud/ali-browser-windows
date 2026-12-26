@@ -17,12 +17,16 @@ window.AliModPowerPack = {
       { key: "translator", label: "مترجم" },
       { key: "media", label: "کنترل رسانه" },
       { key: "proxy", label: "پروکسی" },
-      { key: "colorfont", label: "رنگ و فونت" }
+      { key: "colorfont", label: "رنگ و فونت" },
+      { key: "perf", label: "پروفایلر سرعت" },
+      { key: "storage", label: "Storage" },
+      { key: "network", label: "لاگر شبکه" },
+      { key: "formatter", label: "JSON / CSV" }
     ];
 
     container.innerHTML = `
       <div class="card" style="gap:8px">
-        <div class="card-title">پکیج ابزارهای کاربردی (۶ در ۱)</div>
+        <div class="card-title">پکیج ابزارهای سنگین (۱۰ در ۱)</div>
         <div class="mod-grid" id="pp-tabs">
           ${tools.map((t) => `<button class="btn pp-tab-btn" data-key="${t.key}">${t.label}</button>`).join("")}
         </div>
@@ -45,6 +49,10 @@ window.AliModPowerPack = {
       else if (key === "media") this.renderMedia(mount, ctx);
       else if (key === "proxy") this.renderProxy(mount, ctx, esc);
       else if (key === "colorfont") this.renderColorFont(mount, ctx, esc);
+      else if (key === "perf") this.renderPerf(mount, ctx, esc);
+      else if (key === "storage") this.renderStorage(mount, ctx, esc);
+      else if (key === "network") this.renderNetwork(mount, ctx, esc);
+      else if (key === "formatter") this.renderFormatter(mount, ctx, esc);
     };
 
     container.querySelectorAll(".pp-tab-btn").forEach((btn) => {
@@ -104,12 +112,8 @@ window.AliModPowerPack = {
         statusEl.textContent = "در حال ثبت تصویر...";
         try {
           const dataUrl = await ctx.onCapturePage({ mode, format });
-          if (dataUrl) {
-            lastDataUrl = dataUrl;
-            draw();
-          } else {
-            statusEl.textContent = "تصویری از تب فعلی دریافت نشد.";
-          }
+          if (dataUrl) { lastDataUrl = dataUrl; draw(); }
+          else statusEl.textContent = "تصویری از تب فعلی دریافت نشد.";
         } catch (err) {
           statusEl.textContent = "خطا: " + err.message;
         }
@@ -158,9 +162,8 @@ window.AliModPowerPack = {
       const clean = String(text || "").trim();
       if (!clean) return;
       const existing = items.find((i) => i.text === clean);
-      if (existing) {
-        existing.time = Date.now();
-      } else {
+      if (existing) existing.time = Date.now();
+      else {
         items.unshift({
           id: "cb_" + Date.now() + "_" + Math.floor(Math.random() * 999),
           text: clean.slice(0, 4000),
@@ -249,18 +252,9 @@ window.AliModPowerPack = {
       container.querySelector("#cb-grab").onclick = async () => {
         try { addText(await navigator.clipboard.readText()); } catch (_) {}
       };
-      container.querySelector("#cb-add").onclick = () => {
-        addText(container.querySelector("#cb-manual").value);
-      };
-      container.querySelector("#cb-clear").onclick = () => {
-        items = items.filter((i) => i.pinned);
-        save();
-        draw();
-      };
-      container.querySelector("#cb-search").oninput = (e) => {
-        query = e.target.value;
-        drawListOnly();
-      };
+      container.querySelector("#cb-add").onclick = () => addText(container.querySelector("#cb-manual").value);
+      container.querySelector("#cb-clear").onclick = () => { items = items.filter((i) => i.pinned); save(); draw(); };
+      container.querySelector("#cb-search").oninput = (e) => { query = e.target.value; drawListOnly(); };
 
       drawListOnly();
     };
@@ -379,11 +373,7 @@ window.AliModPowerPack = {
 
   // 4. Media Controller
   renderMedia(container, ctx) {
-    const exec = (js) => {
-      if (typeof ctx.onExecInTab === "function") return ctx.onExecInTab(js);
-      return Promise.resolve(null);
-    };
-
+    const exec = (js) => (typeof ctx.onExecInTab === "function" ? ctx.onExecInTab(js) : Promise.resolve(null));
     let speed = 1;
     let volume = 100;
     let muted = false;
@@ -419,21 +409,11 @@ window.AliModPowerPack = {
       </div>
     `;
 
-    container.querySelector("#mc-back").onclick = () => {
-      exec("document.querySelectorAll('video,audio').forEach(m=>{try{m.currentTime=Math.max(0,m.currentTime-10);}catch(e){}});");
-    };
-    container.querySelector("#mc-fwd").onclick = () => {
-      exec("document.querySelectorAll('video,audio').forEach(m=>{try{m.currentTime+=10;}catch(e){}});");
-    };
-    container.querySelector("#mc-play").onclick = () => {
-      exec("document.querySelectorAll('video,audio').forEach(m=>{if(m.paused)m.play().catch(()=>{});else m.pause();});");
-    };
-    container.querySelector("#mc-pip").onclick = () => {
-      exec("(async()=>{const v=document.querySelector('video');if(!v)return;if(document.pictureInPictureElement)await document.exitPictureInPicture();else await v.requestPictureInPicture();})().catch(()=>{});");
-    };
-    container.querySelector("#mc-loop").onclick = () => {
-      exec("document.querySelectorAll('video,audio').forEach(m=>{m.loop=!m.loop;});");
-    };
+    container.querySelector("#mc-back").onclick = () => exec("document.querySelectorAll('video,audio').forEach(m=>{try{m.currentTime=Math.max(0,m.currentTime-10);}catch(e){}});");
+    container.querySelector("#mc-fwd").onclick = () => exec("document.querySelectorAll('video,audio').forEach(m=>{try{m.currentTime+=10;}catch(e){}});");
+    container.querySelector("#mc-play").onclick = () => exec("document.querySelectorAll('video,audio').forEach(m=>{if(m.paused)m.play().catch(()=>{});else m.pause();});");
+    container.querySelector("#mc-pip").onclick = () => exec("(async()=>{const v=document.querySelector('video');if(!v)return;if(document.pictureInPictureElement)await document.exitPictureInPicture();else await v.requestPictureInPicture();})().catch(()=>{});");
+    container.querySelector("#mc-loop").onclick = () => exec("document.querySelectorAll('video,audio').forEach(m=>{m.loop=!m.loop;});");
 
     container.querySelectorAll(".mc-spd").forEach((b) => {
       b.onclick = () => {
@@ -461,13 +441,8 @@ window.AliModPowerPack = {
     let profiles = Array.isArray(ctx.proxyProfiles) ? [...ctx.proxyProfiles] : [];
     let activeId = ctx.activeProxyId || "direct";
 
-    const save = () => {
-      if (typeof ctx.onSaveProxyProfiles === "function") ctx.onSaveProxyProfiles(profiles, activeId);
-    };
-
-    const applyProxy = (profile) => {
-      if (typeof ctx.onApplyProxy === "function") ctx.onApplyProxy(profile);
-    };
+    const save = () => { if (typeof ctx.onSaveProxyProfiles === "function") ctx.onSaveProxyProfiles(profiles, activeId); };
+    const applyProxy = (profile) => { if (typeof ctx.onApplyProxy === "function") ctx.onApplyProxy(profile); };
 
     const draw = () => {
       container.innerHTML = `
@@ -508,10 +483,7 @@ window.AliModPowerPack = {
         const host = container.querySelector("#px-host").value.trim();
         const port = container.querySelector("#px-port").value.trim();
         const bypass = container.querySelector("#px-bypass").value.trim();
-        if (!host || !port) {
-          statusEl.textContent = "آدرس Host و پورت الزامی است.";
-          return;
-        }
+        if (!host || !port) { statusEl.textContent = "آدرس Host و پورت الزامی است."; return; }
         profiles.unshift({ id: "px_" + Date.now(), name, type, host, port, bypass });
         save();
         draw();
@@ -542,12 +514,7 @@ window.AliModPowerPack = {
             </div>
           </div>
         `;
-        card.querySelector(".px-use").onclick = () => {
-          activeId = p.id;
-          save();
-          applyProxy(p);
-          draw();
-        };
+        card.querySelector(".px-use").onclick = () => { activeId = p.id; save(); applyProxy(p); draw(); };
         card.querySelector(".px-del").onclick = () => {
           profiles = profiles.filter((x) => x.id !== p.id);
           if (activeId === p.id) { activeId = "direct"; applyProxy(null); }
@@ -603,16 +570,12 @@ window.AliModPowerPack = {
       const statusEl = container.querySelector("#cf-status");
 
       container.querySelector("#cf-scan").onclick = async () => {
-        if (typeof ctx.onExecInTab !== "function") {
-          statusEl.textContent = "اسکن تب پس از «وصل کن» فعال می‌شود.";
-          return;
-        }
+        if (typeof ctx.onExecInTab !== "function") { statusEl.textContent = "اسکن تب پس از «وصل کن» فعال می‌شود."; return; }
         statusEl.textContent = "در حال تحلیل استایل‌های صفحه...";
         try {
           const js = `
             (function(){
-              const colors = new Set();
-              const fonts = new Set();
+              const colors = new Set(), fonts = new Set();
               const els = Array.from(document.querySelectorAll('*')).slice(0, 400);
               for (const el of els) {
                 const st = getComputedStyle(el);
@@ -626,10 +589,7 @@ window.AliModPowerPack = {
           const res = await ctx.onExecInTab(js);
           if (res) {
             const hexSet = new Set();
-            (res.colors || []).forEach((c) => {
-              const h = this.rgbToHex(c);
-              if (h) hexSet.add(h);
-            });
+            (res.colors || []).forEach((c) => { const h = this.rgbToHex(c); if (h) hexSet.add(h); });
             palette = Array.from(hexSet);
             fonts = res.fonts || [];
             draw();
@@ -640,20 +600,401 @@ window.AliModPowerPack = {
       };
 
       container.querySelectorAll(".cf-hex").forEach((b) => {
+        b.onclick = () => { navigator.clipboard.writeText(b.dataset.hex).catch(() => {}); statusEl.textContent = `کپی شد: ${b.dataset.hex}`; };
+      });
+      container.querySelectorAll(".cf-font").forEach((el) => {
+        el.onclick = () => { navigator.clipboard.writeText(el.dataset.font).catch(() => {}); statusEl.textContent = `فونت کپی شد: ${el.dataset.font}`; };
+      });
+    };
+
+    draw();
+  },
+
+  // 7. Performance & Web Vitals Profiler
+  renderPerf(container, ctx, esc) {
+    let report = null;
+
+    const formatBytes = (b) => {
+      if (!b || b < 0) return "0 B";
+      if (b < 1024) return b + " B";
+      if (b < 1048576) return (b / 1024).toFixed(1) + " KB";
+      return (b / 1048576).toFixed(2) + " MB";
+    };
+
+    const draw = () => {
+      container.innerHTML = `
+        <div class="card">
+          <div class="card-title">پروفایلر سرعت و تحلیل منابع صفحه</div>
+          <div class="card-sub">اندازه‌گیری TTFB، DOM Ready، حجم منابع و کندترین درخواست‌ها</div>
+          <button id="pf-run" class="btn">اجرای تحلیل روی تب فعلی</button>
+          <div id="pf-status" class="card-sub"></div>
+        </div>
+        ${report ? `
+          <div class="card">
+            <div class="card-title" style="color:var(--accent)">زمان‌بندی بارگذاری</div>
+            <div class="card-sub" dir="ltr" style="white-space:normal;line-height:1.9">
+              TTFB: <strong>${report.ttfb} ms</strong> • FCP: <strong>${report.fcp} ms</strong><br>
+              DOM Ready: <strong>${report.domReady} ms</strong> • Load: <strong>${report.load} ms</strong><br>
+              DOM Nodes: <strong>${report.domNodes}</strong> • Resources: <strong>${report.totalResources}</strong> (${formatBytes(report.totalBytes)})
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-title">تفکیک منابع بر اساس نوع</div>
+            ${Object.entries(report.byType).map(([type, info]) => `
+              <div class="row" style="justify-content:space-between;font-size:11px;padding:2px 0">
+                <span dir="ltr" style="color:var(--accent)">${esc(type)}</span>
+                <span dir="ltr">${info.count} files • ${formatBytes(info.bytes)}</span>
+              </div>
+            `).join("")}
+          </div>
+          <div class="card">
+            <div class="card-title">کندترین درخواست‌ها (Top 6)</div>
+            ${report.slowest.map((r) => `
+              <div style="margin-top:4px;padding:5px;border-radius:6px;background:rgba(255,255,255,0.04)">
+                <div class="row" style="justify-content:space-between;font-size:11px">
+                  <strong style="color:${r.ms > 500 ? "#ff5252" : "#00e676"}">${r.ms} ms</strong>
+                  <span class="card-sub" dir="ltr">${esc(r.type)} • ${formatBytes(r.bytes)}</span>
+                </div>
+                <div class="card-sub" dir="ltr" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(r.name)}</div>
+              </div>
+            `).join("")}
+          </div>
+        ` : ""}
+      `;
+
+      const statusEl = container.querySelector("#pf-status");
+      container.querySelector("#pf-run").onclick = async () => {
+        if (typeof ctx.onExecInTab !== "function") { statusEl.textContent = "تحلیل تب پس از «وصل کن» فعال می‌شود."; return; }
+        statusEl.textContent = "در حال جمع‌آوری متریک‌ها...";
+        try {
+          const js = `
+            (function(){
+              const nav = performance.getEntriesByType('navigation')[0] || {};
+              const paints = performance.getEntriesByType('paint') || [];
+              const fcpEntry = paints.find(p => p.name === 'first-contentful-paint');
+              const res = performance.getEntriesByType('resource') || [];
+              const byType = {};
+              let totalBytes = 0;
+              const list = res.map(r => {
+                const t = r.initiatorType || 'other';
+                const bytes = r.transferSize || r.encodedBodySize || 0;
+                totalBytes += bytes;
+                if (!byType[t]) byType[t] = { count: 0, bytes: 0 };
+                byType[t].count++;
+                byType[t].bytes += bytes;
+                return { name: r.name, type: t, ms: Math.round(r.duration || 0), bytes };
+              });
+              list.sort((a, b) => b.ms - a.ms);
+              return {
+                ttfb: Math.round(nav.responseStart || 0),
+                fcp: Math.round(fcpEntry ? fcpEntry.startTime : 0),
+                domReady: Math.round(nav.domContentLoadedEventEnd || 0),
+                load: Math.round(nav.loadEventEnd || 0),
+                domNodes: document.querySelectorAll('*').length,
+                totalResources: res.length,
+                totalBytes,
+                byType,
+                slowest: list.slice(0, 6)
+              };
+            })();
+          `;
+          report = await ctx.onExecInTab(js);
+          draw();
+        } catch (err) {
+          statusEl.textContent = "خطا: " + err.message;
+        }
+      };
+    };
+
+    draw();
+  },
+
+  // 8. Storage Inspector (localStorage & sessionStorage)
+  renderStorage(container, ctx, esc) {
+    let storeType = "localStorage";
+    let entries = [];
+    let filter = "";
+
+    const draw = () => {
+      const filtered = entries.filter((e) =>
+        !filter ||
+        e.key.toLowerCase().includes(filter.toLowerCase()) ||
+        e.val.toLowerCase().includes(filter.toLowerCase())
+      );
+
+      container.innerHTML = `
+        <div class="card">
+          <div class="card-title">مدیریت Storage تب فعلی</div>
+          <div class="row">
+            <select id="st-type" class="field" style="flex:1" dir="ltr">
+              <option value="localStorage" ${storeType === "localStorage" ? "selected" : ""}>localStorage</option>
+              <option value="sessionStorage" ${storeType === "sessionStorage" ? "selected" : ""}>sessionStorage</option>
+            </select>
+            <button id="st-read" class="btn">خواندن</button>
+            <button id="st-export" class="btn">کپی JSON</button>
+          </div>
+          <input id="st-filter" class="field" value="${esc(filter)}" placeholder="فیلتر بر اساس کلید یا مقدار..." />
+          <div class="row">
+            <input id="st-key" class="field" dir="ltr" placeholder="Key" style="flex:1" />
+            <input id="st-val" class="field" dir="ltr" placeholder="Value" style="flex:1" />
+            <button id="st-set" class="btn">ثبت</button>
+          </div>
+          <div id="st-status" class="card-sub"></div>
+        </div>
+        <div id="st-list" style="display:flex;flex-direction:column;gap:6px;max-height:260px;overflow-y:auto">
+          ${filtered.length ? filtered.map((it) => `
+            <div class="card" style="padding:7px">
+              <div class="row" style="justify-content:space-between">
+                <strong dir="ltr" style="font-size:11px;color:var(--accent);word-break:break-all">${esc(it.key)}</strong>
+                <div class="row">
+                  <button class="mini-btn st-copy" data-key="${esc(it.key)}" title="کپی مقدار">📋</button>
+                  <button class="mini-btn st-del" data-key="${esc(it.key)}" title="حذف">✕</button>
+                </div>
+              </div>
+              <div class="card-sub" dir="ltr" style="white-space:pre-wrap;word-break:break-all;max-height:60px;overflow:hidden">${esc(it.val)}</div>
+            </div>
+          `).join("") : `<div class="card"><div class="card-sub">دکمه‌ی «خواندن» را بزنید تا مقادیر نمایش داده شوند.</div></div>`}
+        </div>
+      `;
+
+      const statusEl = container.querySelector("#st-status");
+      const exec = (js) => (typeof ctx.onExecInTab === "function" ? ctx.onExecInTab(js) : null);
+
+      container.querySelector("#st-type").onchange = (e) => { storeType = e.target.value; };
+      container.querySelector("#st-filter").oninput = (e) => { filter = e.target.value; draw(); };
+
+      container.querySelector("#st-read").onclick = async () => {
+        if (typeof ctx.onExecInTab !== "function") { statusEl.textContent = "پس از «وصل کن» فعال می‌شود."; return; }
+        try {
+          const js = `(function(){const s=window[${JSON.stringify(storeType)}];const out=[];for(let i=0;i<s.length;i++){const k=s.key(i);out.push({key:k,val:String(s.getItem(k)||'')});}return out;})();`;
+          entries = (await exec(js)) || [];
+          draw();
+        } catch (err) { statusEl.textContent = "خطا: " + err.message; }
+      };
+
+      container.querySelector("#st-set").onclick = async () => {
+        const k = container.querySelector("#st-key").value;
+        const v = container.querySelector("#st-val").value;
+        if (!k || typeof ctx.onExecInTab !== "function") return;
+        await exec(`window[${JSON.stringify(storeType)}].setItem(${JSON.stringify(k)}, ${JSON.stringify(v)});`);
+        statusEl.textContent = "ذخیره شد؛ دوباره «خواندن» را بزنید.";
+      };
+
+      container.querySelector("#st-export").onclick = () => {
+        const obj = {};
+        entries.forEach((e) => { obj[e.key] = e.val; });
+        navigator.clipboard.writeText(JSON.stringify(obj, null, 2)).catch(() => {});
+        statusEl.textContent = "خروجی JSON کپی شد.";
+      };
+
+      container.querySelectorAll(".st-copy").forEach((b) => {
         b.onclick = () => {
-          navigator.clipboard.writeText(b.dataset.hex).catch(() => {});
-          statusEl.textContent = `کپی شد: ${b.dataset.hex}`;
+          const found = entries.find((e) => e.key === b.dataset.key);
+          if (found) navigator.clipboard.writeText(found.val).catch(() => {});
         };
       });
-
-      container.querySelectorAll(".cf-font").forEach((el) => {
-        el.onclick = () => {
-          navigator.clipboard.writeText(el.dataset.font).catch(() => {});
-          statusEl.textContent = `فونت کپی شد: ${el.dataset.font}`;
+      container.querySelectorAll(".st-del").forEach((b) => {
+        b.onclick = async () => {
+          if (typeof ctx.onExecInTab !== "function") return;
+          await exec(`window[${JSON.stringify(storeType)}].removeItem(${JSON.stringify(b.dataset.key)});`);
+          entries = entries.filter((e) => e.key !== b.dataset.key);
+          draw();
         };
       });
     };
 
     draw();
+  },
+
+  // 9. Network Logger (fetch / XHR hook inside tab)
+  renderNetwork(container, ctx, esc) {
+    let logs = [];
+    let filterText = "";
+
+    const draw = () => {
+      const list = logs.filter((l) => !filterText || l.url.toLowerCase().includes(filterText.toLowerCase()) || l.method.toLowerCase().includes(filterText.toLowerCase()));
+
+      container.innerHTML = `
+        <div class="card">
+          <div class="card-title">لاگر شبکه (Fetch / XHR Sniffer)</div>
+          <div class="card-sub">تزریق شنودگر سبک در تب فعلی و دریافت لیست درخواست‌ها</div>
+          <div class="row">
+            <button id="nw-hook" class="btn" style="flex:1">شروع شنود</button>
+            <button id="nw-pull" class="btn" style="flex:1">بروزرسانی لاگ</button>
+            <button id="nw-copy" class="btn">JSON</button>
+          </div>
+          <div class="row">
+            <input id="nw-filter" class="field" dir="ltr" value="${esc(filterText)}" placeholder="Filter URL / Method..." />
+            <button id="nw-clear" class="btn" style="border-color:#ff5252;color:#ff5252">پاک</button>
+          </div>
+          <div id="nw-status" class="card-sub"></div>
+        </div>
+        <div id="nw-list" style="display:flex;flex-direction:column;gap:5px;max-height:270px;overflow-y:auto">
+          ${list.length ? list.map((l) => `
+            <div class="card" style="padding:6px">
+              <div class="row" style="justify-content:space-between;font-size:11px">
+                <span dir="ltr"><strong style="color:var(--accent)">${esc(l.method)}</strong> • ${esc(l.kind)}</span>
+                <span dir="ltr" style="color:${l.status >= 400 || l.status === 0 ? "#ff5252" : "#00e676"}">${l.status || "ERR"} • ${l.ms}ms</span>
+              </div>
+              <div class="card-sub" dir="ltr" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(l.url)}</div>
+            </div>
+          `).join("") : `<div class="card"><div class="card-sub">ابتدا «شروع شنود» را بزنید و سپس روی تب کار کنید.</div></div>`}
+        </div>
+      `;
+
+      const statusEl = container.querySelector("#nw-status");
+      container.querySelector("#nw-filter").oninput = (e) => { filterText = e.target.value; draw(); };
+
+      container.querySelector("#nw-hook").onclick = async () => {
+        if (typeof ctx.onExecInTab !== "function") { statusEl.textContent = "پس از «وصل کن» فعال می‌شود."; return; }
+        const hookJs = `
+          (function(){
+            if (window.__aliNetHooked) return 'already';
+            window.__aliNetHooked = true;
+            window.__aliNetLogs = [];
+            const push = (item) => { window.__aliNetLogs.unshift(item); if (window.__aliNetLogs.length > 120) window.__aliNetLogs.pop(); };
+            const origFetch = window.fetch;
+            window.fetch = async function(...args){
+              const t0 = performance.now();
+              const req = args[0];
+              const opt = args[1] || {};
+              const url = typeof req === 'string' ? req : (req && req.url) || '';
+              const method = (opt.method || (req && req.method) || 'GET').toUpperCase();
+              try {
+                const res = await origFetch.apply(this, args);
+                push({ kind: 'fetch', method, url, status: res.status, ms: Math.round(performance.now() - t0) });
+                return res;
+              } catch (e) {
+                push({ kind: 'fetch', method, url, status: 0, ms: Math.round(performance.now() - t0) });
+                throw e;
+              }
+            };
+            const origOpen = XMLHttpRequest.prototype.open;
+            const origSend = XMLHttpRequest.prototype.send;
+            XMLHttpRequest.prototype.open = function(method, url){
+              this.__aliMeta = { method: String(method || 'GET').toUpperCase(), url: String(url || '') };
+              return origOpen.apply(this, arguments);
+            };
+            XMLHttpRequest.prototype.send = function(){
+              const t0 = performance.now();
+              this.addEventListener('loadend', () => {
+                if (this.__aliMeta) push({ kind: 'xhr', method: this.__aliMeta.method, url: this.__aliMeta.url, status: this.status, ms: Math.round(performance.now() - t0) });
+              });
+              return origSend.apply(this, arguments);
+            };
+            return 'ok';
+          })();
+        `;
+        try {
+          const r = await ctx.onExecInTab(hookJs);
+          statusEl.textContent = r === "already" ? "شنودگر از قبل فعال است." : "شنودگر شبکه فعال شد.";
+        } catch (err) { statusEl.textContent = "خطا: " + err.message; }
+      };
+
+      container.querySelector("#nw-pull").onclick = async () => {
+        if (typeof ctx.onExecInTab !== "function") return;
+        logs = (await ctx.onExecInTab("window.__aliNetLogs || []")) || [];
+        draw();
+      };
+
+      container.querySelector("#nw-clear").onclick = async () => {
+        logs = [];
+        if (typeof ctx.onExecInTab === "function") await ctx.onExecInTab("if(window.__aliNetLogs)window.__aliNetLogs=[];");
+        draw();
+      };
+
+      container.querySelector("#nw-copy").onclick = () => {
+        navigator.clipboard.writeText(JSON.stringify(logs, null, 2)).catch(() => {});
+        statusEl.textContent = "گزارش شبکه کپی شد.";
+      };
+    };
+
+    draw();
+  },
+
+  // 10. JSON / CSV Formatter & Schema Inspector
+  renderFormatter(container, _ctx, esc) {
+    container.innerHTML = `
+      <div class="card">
+        <div class="card-title">مرتب‌ساز و مبدل JSON ↔ CSV</div>
+        <textarea id="fm-in" class="field" rows="5" dir="ltr" placeholder='[{"name":"Ali","role":"dev"}]'></textarea>
+        <div class="row" style="flex-wrap:wrap">
+          <button id="fm-pretty" class="btn">Pretty</button>
+          <button id="fm-minify" class="btn">Minify</button>
+          <button id="fm-j2c" class="btn">JSON → CSV</button>
+          <button id="fm-c2j" class="btn">CSV → JSON</button>
+          <button id="fm-schema" class="btn">Schema</button>
+        </div>
+        <textarea id="fm-out" class="field" rows="5" dir="ltr" readonly placeholder="خروجی..."></textarea>
+        <div class="row" style="justify-content:space-between">
+          <span id="fm-status" class="card-sub"></span>
+          <button id="fm-copy" class="btn">کپی خروجی</button>
+        </div>
+      </div>
+    `;
+
+    const inEl = container.querySelector("#fm-in");
+    const outEl = container.querySelector("#fm-out");
+    const statusEl = container.querySelector("#fm-status");
+
+    const buildSchema = (val) => {
+      if (val === null) return "null";
+      if (Array.isArray(val)) return val.length ? [buildSchema(val[0])] : [];
+      if (typeof val === "object") {
+        const o = {};
+        Object.keys(val).forEach((k) => { o[k] = buildSchema(val[k]); });
+        return o;
+      }
+      return typeof val;
+    };
+
+    container.querySelector("#fm-pretty").onclick = () => {
+      try { outEl.value = JSON.stringify(JSON.parse(inEl.value), null, 2); statusEl.textContent = "JSON معتبر است."; }
+      catch (e) { statusEl.textContent = "خطا: " + e.message; }
+    };
+
+    container.querySelector("#fm-minify").onclick = () => {
+      try { outEl.value = JSON.stringify(JSON.parse(inEl.value)); statusEl.textContent = "فشرده‌سازی انجام شد."; }
+      catch (e) { statusEl.textContent = "خطا: " + e.message; }
+    };
+
+    container.querySelector("#fm-j2c").onclick = () => {
+      try {
+        const parsed = JSON.parse(inEl.value);
+        const arr = Array.isArray(parsed) ? parsed : [parsed];
+        const keys = Array.from(new Set(arr.flatMap((o) => (o && typeof o === "object" ? Object.keys(o) : []))));
+        const escCsv = (v) => {
+          const s = v === null || v === undefined ? "" : (typeof v === "object" ? JSON.stringify(v) : String(v));
+          return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+        };
+        outEl.value = [keys.join(","), ...arr.map((o) => keys.map((k) => escCsv(o[k])).join(","))].join("\n");
+        statusEl.textContent = `${arr.length} ردیف به CSV تبدیل شد.`;
+      } catch (e) { statusEl.textContent = "خطا: " + e.message; }
+    };
+
+    container.querySelector("#fm-c2j").onclick = () => {
+      try {
+        const lines = inEl.value.split(/\r?\n/).filter((l) => l.trim());
+        if (lines.length < 2) throw new Error("حداقل دو خط (هدر + داده) نیاز است.");
+        const headers = lines[0].split(",").map((h) => h.trim().replace(/^"|"$/g, ""));
+        const rows = lines.slice(1).map((line) => {
+          const cols = line.split(",").map((c) => c.trim().replace(/^"|"$/g, ""));
+          const obj = {};
+          headers.forEach((h, i) => { obj[h] = cols[i] ?? ""; });
+          return obj;
+        });
+        outEl.value = JSON.stringify(rows, null, 2);
+        statusEl.textContent = `${rows.length} ردیف به JSON تبدیل شد.`;
+      } catch (e) { statusEl.textContent = "خطا: " + e.message; }
+    };
+
+    container.querySelector("#fm-schema").onclick = () => {
+      try { outEl.value = JSON.stringify(buildSchema(JSON.parse(inEl.value)), null, 2); statusEl.textContent = "ساختار Schema استخراج شد."; }
+      catch (e) { statusEl.textContent = "خطا: " + e.message; }
+    };
+
+    container.querySelector("#fm-copy").onclick = () => {
+      if (outEl.value) { navigator.clipboard.writeText(outEl.value).catch(() => {}); statusEl.textContent = "کپی شد."; }
+    };
   }
 };
